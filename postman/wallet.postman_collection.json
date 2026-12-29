@@ -1,13 +1,25 @@
 {
   "info": {
     "name": "Wallet API",
-    "description": "Rutas de la API de la billetera. Levanta el proyecto con `docker compose up --build` antes de usarla.",
+    "description": "Rutas de la API de la billetera. Levanta el proyecto con `docker compose up --build` y envía las peticiones en orden: al crear una cuenta se guarda su ID para las siguientes.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
+    },
+    {
+      "key": "sessionId",
+      "value": ""
+    },
+    {
+      "key": "accountId",
+      "value": ""
+    },
+    {
+      "key": "requestId",
+      "value": ""
     }
   ],
   "item": [
@@ -32,8 +44,12 @@
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/healthz",
-          "host": ["{{baseUrl}}"],
-          "path": ["healthz"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "healthz"
+          ]
         },
         "description": "Responde 200 si la base está disponible y 503 si no."
       },
@@ -45,14 +61,23 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/healthz",
-              "host": ["{{baseUrl}}"],
-              "path": ["healthz"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
             }
           },
           "status": "OK",
           "code": 200,
           "_postman_previewlanguage": "json",
-          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
           "body": "{\"status\":\"ok\"}"
         },
         {
@@ -62,17 +87,614 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/healthz",
-              "host": ["{{baseUrl}}"],
-              "path": ["healthz"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
             }
           },
           "status": "Service Unavailable",
           "code": 503,
           "_postman_previewlanguage": "json",
-          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
           "body": "{\"error\":{\"code\":\"DATABASE_UNAVAILABLE\",\"message\":\"La base de datos no está disponible\"}}"
         }
       ]
+    },
+    {
+      "name": "Crear cuenta",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('crea la cuenta', () => {",
+              "    pm.response.to.have.status(201);",
+              "    pm.collectionVariables.set('accountId', pm.response.json().id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": 100000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Crea una cuenta. El saldo va en centavos: 100000 son 1,000.00 MXN. Guarda el ID para las demás peticiones."
+      },
+      "response": [
+        {
+          "name": "201 - cuenta creada",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": 100000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"name\": \"Ana\", \"balance_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        },
+        {
+          "name": "400 - JSON mal formado",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":"
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"MALFORMED_JSON\", \"message\": \"El cuerpo de la petición no es un JSON válido\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Crear cuenta con saldo negativo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rechaza el saldo negativo', () => {",
+              "    pm.response.to.have.status(422);",
+              "    pm.expect(pm.response.json().error.code).to.eql('INVALID_DATA');",
+              "    pm.collectionVariables.set('requestId', pm.response.headers.get('X-Request-ID'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": -1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Ejemplo de rechazo. No crea la cuenta, pero sí queda en la auditoría."
+      },
+      "response": [
+        {
+          "name": "422 - datos inválidos",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Unprocessable Entity",
+          "code": 422,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"INVALID_DATA\", \"message\": \"El saldo inicial no puede ser negativo\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Listar cuentas",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('incluye la cuenta creada', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const ids = pm.response.json().accounts.map((account) => account.id);",
+              "    pm.expect(ids).to.include(pm.collectionVariables.get('accountId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "description": "Lista todas las cuentas, de la más vieja a la más nueva."
+      },
+      "response": [
+        {
+          "name": "200 - lista",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"accounts\": [{\"id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"name\": \"Ana\", \"balance_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}]}"
+        }
+      ]
+    },
+    {
+      "name": "Consultar cuenta",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('devuelve el saldo', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().balance_cents).to.eql(100000);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts/{{accountId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts",
+            "{{accountId}}"
+          ]
+        },
+        "description": "Consulta una cuenta y su saldo."
+      },
+      "response": [
+        {
+          "name": "200 - cuenta",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts",
+                "{{accountId}}"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"name\": \"Ana\", \"balance_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        },
+        {
+          "name": "404 - no existe",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts",
+                "{{accountId}}"
+              ]
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"ACCOUNT_NOT_FOUND\", \"message\": \"La cuenta no existe\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Movimientos de la cuenta",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('explica el saldo inicial', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().movements[0]).to.include({ type: 'initial_deposit', amount_cents: 100000 });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts/{{accountId}}/movements?limit=20",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts",
+            "{{accountId}}",
+            "movements"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "description": "Historial, del movimiento más nuevo al más viejo. Para la página siguiente, envía `cursor` con el valor de `next_cursor`."
+      },
+      "response": [
+        {
+          "name": "200 - historial",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts/{{accountId}}/movements?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts",
+                "{{accountId}}",
+                "movements"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"movements\": [{\"id\": 1, \"type\": \"initial_deposit\", \"amount_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}], \"next_cursor\": null}"
+        },
+        {
+          "name": "404 - no existe",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts/{{accountId}}/movements?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts",
+                "{{accountId}}",
+                "movements"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"ACCOUNT_NOT_FOUND\", \"message\": \"La cuenta no existe\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Auditoría de la petición rechazada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('registra el rechazo', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const [event] = pm.response.json().audit_events;",
+              "    pm.expect(event).to.include({ result: 'rejected', error_code: 'INVALID_DATA' });",
+              "    pm.expect(event.session_id).to.eql(pm.collectionVariables.get('sessionId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/audit-events?request_id={{requestId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "audit-events"
+          ],
+          "query": [
+            {
+              "key": "request_id",
+              "value": "{{requestId}}"
+            }
+          ]
+        },
+        "description": "Eventos de auditoría, del más nuevo al más viejo. Filtros opcionales: `account_id`, `result` (success, rejected o error), `request_id`, `from`, `to`, `limit` y `cursor`."
+      },
+      "response": [
+        {
+          "name": "200 - eventos",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/audit-events?request_id={{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "audit-events"
+              ],
+              "query": [
+                {
+                  "key": "request_id",
+                  "value": "{{requestId}}"
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"audit_events\": [{\"id\": 2, \"created_at\": \"2026-12-29T23:00:00Z\", \"request_id\": \"0b9d6c1e-52a4-4a53-8f0e-6f1f5a1c2d3e\", \"session_id\": null, \"action\": \"account.create\", \"resource_type\": \"account\", \"resource_id\": null, \"result\": \"rejected\", \"error_code\": \"INVALID_DATA\", \"duration_ms\": 1, \"metadata\": {\"invalid_field\": \"initial_balance_cents\"}}], \"next_cursor\": null}"
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('sessionId')) {",
+          "    pm.collectionVariables.set('sessionId', pm.variables.replaceIn('{{$guid}}'));",
+          "}"
+        ]
+      }
     }
   ]
 }
