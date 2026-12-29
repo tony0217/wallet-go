@@ -1,0 +1,14 @@
+version: "2"
+
+linters:
+  # Se suman a los predeterminados: errcheck, govet, ineffassign, staticcheck y unused.
+  enable:
+    - bodyclose
+    - errorlint
+    - noctx
+    - sqlclosecheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
