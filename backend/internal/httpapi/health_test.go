@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,7 +42,11 @@ func TestHealthz(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := httpapi.NewHandler(fakeDatabase{pingErr: tt.pingErr})
+			handler := httpapi.NewHandler(httpapi.Dependencies{
+				Logger:         slog.New(slog.DiscardHandler),
+				Database:       fakeDatabase{pingErr: tt.pingErr},
+				RequestTimeout: requestTimeout,
+			})
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil)
 			response := httptest.NewRecorder()
 

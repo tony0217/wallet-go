@@ -1,11 +1,37 @@
 // Package httpapi expone el servicio por HTTP.
 package httpapi
 
-import "net/http"
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/tony0217/wallet-go/backend/internal/service"
+)
+
+// Dependencies reúne lo que necesita la API para atender peticiones.
+type Dependencies struct {
+	Logger         *slog.Logger
+	Accounts       *service.Accounts
+	Audit          *service.Audit
+	Database       pinger
+	RequestTimeout time.Duration
+}
+
+type api struct {
+	Dependencies
+}
 
 // NewHandler registra las rutas de la API.
-func NewHandler(database pinger) http.Handler {
+func NewHandler(dependencies Dependencies) http.Handler {
+	a := &api{Dependencies: dependencies}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", handleHealth(database))
-	return mux
+	mux.HandleFunc("GET /healthz", a.health)
+	mux.HandleFunc("POST /v1/accounts", a.createAccount)
+	mux.HandleFunc("GET /v1/accounts", a.listAccounts)
+	mux.HandleFunc("GET /v1/accounts/{id}", a.getAccount)
+	mux.HandleFunc("GET /v1/accounts/{id}/movements", a.listMovements)
+	mux.HandleFunc("GET /v1/audit-events", a.listAuditEvents)
+	return a.trackRequest(mux)
 }

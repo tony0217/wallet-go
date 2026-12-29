@@ -11,20 +11,21 @@ import (
 	"github.com/tony0217/wallet-go/backend/internal/config"
 	"github.com/tony0217/wallet-go/backend/internal/httpapi"
 	"github.com/tony0217/wallet-go/backend/internal/postgres"
+	"github.com/tony0217/wallet-go/backend/internal/service"
 )
 
 const readHeaderTimeout = 5 * time.Second
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
-	if err := run(); err != nil {
-		slog.Error("api stopped", "error", err)
+	if err := run(logger); err != nil {
+		logger.Error("api stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
@@ -36,16 +37,28 @@ func run() error {
 	}
 	defer func() {
 		if err := pool.Close(); err != nil {
-			slog.Error("closing database pool", "error", err)
+			logger.Error("closing database pool", "error", err)
 		}
 	}()
 
+	store, err := postgres.NewStore(pool)
+	if err != nil {
+		return fmt.Errorf("creating store: %w", err)
+	}
+
+	handler := httpapi.NewHandler(httpapi.Dependencies{
+		Logger:         logger,
+		Accounts:       service.NewAccounts(store),
+		Audit:          service.NewAudit(store),
+		Database:       pool,
+		RequestTimeout: cfg.RequestTimeout,
+	})
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           httpapi.NewHandler(pool),
+		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	slog.Info("api listening", "port", cfg.Port)
+	logger.Info("api listening", "port", cfg.Port)
 	return fmt.Errorf("serving http: %w", server.ListenAndServe())
 }

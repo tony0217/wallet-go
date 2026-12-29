@@ -14,6 +14,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://user:secret@localhost/wallet")
 	t.Setenv("DB_MAX_CONNS", "20")
 	t.Setenv("DB_CONN_MAX_LIFETIME", "30m")
+	t.Setenv("REQUEST_TIMEOUT", "10s")
 }
 
 func TestLoad(t *testing.T) {
@@ -29,6 +30,7 @@ func TestLoad(t *testing.T) {
 		DatabaseURL:       "postgres://user:secret@localhost/wallet",
 		DBMaxConns:        20,
 		DBConnMaxLifetime: 30 * time.Minute,
+		RequestTimeout:    10 * time.Second,
 	}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
@@ -48,6 +50,7 @@ func TestLoad_InvalidVariable(t *testing.T) {
 		{"zero connections would mean no limit", "DB_MAX_CONNS", "0"},
 		{"lifetime without unit", "DB_CONN_MAX_LIFETIME", "30"},
 		{"zero lifetime would mean no expiry", "DB_CONN_MAX_LIFETIME", "0s"},
+		{"missing request timeout", "REQUEST_TIMEOUT", ""},
 	}
 
 	for _, tt := range tests {

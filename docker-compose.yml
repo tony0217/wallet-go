@@ -41,6 +41,7 @@ services:
       DATABASE_URL: postgres://wallet:${POSTGRES_PASSWORD}@db:5432/wallet?sslmode=disable
       DB_MAX_CONNS: "20"
       DB_CONN_MAX_LIFETIME: 30m
+      REQUEST_TIMEOUT: 10s
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
