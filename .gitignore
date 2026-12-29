@@ -1,0 +1,10 @@
+# Notas personales
+INICIO.md
+PRUEBA_PAYNAU.md
+
+# Secretos y configuración local
+.env
+.claude/settings.local.json
+
+# Dependencias
+node_modules
