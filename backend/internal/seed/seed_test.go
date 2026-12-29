@@ -2,37 +2,13 @@ package seed_test
 
 import (
 	"database/sql"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/tony0217/wallet-go/backend/internal/postgres"
 	"github.com/tony0217/wallet-go/backend/internal/seed"
+	"github.com/tony0217/wallet-go/backend/internal/testdb"
 )
 
 const demoAccounts = 3
-
-func openEmptyDatabase(t *testing.T) *sql.DB {
-	t.Helper()
-
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("TEST_DATABASE_URL is not set")
-	}
-	pool, err := postgres.OpenPool(url, 5, time.Minute)
-	if err != nil {
-		t.Fatalf("OpenPool() error = %v", err)
-	}
-	t.Cleanup(func() {
-		if err := pool.Close(); err != nil {
-			t.Errorf("closing pool: %v", err)
-		}
-	})
-	if _, err := pool.ExecContext(t.Context(), "TRUNCATE accounts, movements"); err != nil {
-		t.Fatalf("emptying database: %v", err)
-	}
-	return pool
-}
 
 func queryInt(t *testing.T, pool *sql.DB, query string) int {
 	t.Helper()
@@ -55,7 +31,7 @@ func runSeed(t *testing.T, pool *sql.DB, wantCreated int) {
 }
 
 func TestRun_TwiceDoesNotDuplicate(t *testing.T) {
-	pool := openEmptyDatabase(t)
+	pool := testdb.Open(t)
 
 	runSeed(t, pool, demoAccounts)
 	runSeed(t, pool, 0)
@@ -69,7 +45,7 @@ func TestRun_TwiceDoesNotDuplicate(t *testing.T) {
 }
 
 func TestRun_MovementsExplainEveryBalance(t *testing.T) {
-	pool := openEmptyDatabase(t)
+	pool := testdb.Open(t)
 
 	runSeed(t, pool, demoAccounts)
 
@@ -82,7 +58,7 @@ func TestRun_MovementsExplainEveryBalance(t *testing.T) {
 }
 
 func TestRun_KeepsExistingBalances(t *testing.T) {
-	pool := openEmptyDatabase(t)
+	pool := testdb.Open(t)
 	runSeed(t, pool, demoAccounts)
 	if _, err := pool.ExecContext(t.Context(), "UPDATE accounts SET balance_cents = 1"); err != nil {
 		t.Fatalf("changing balances: %v", err)
