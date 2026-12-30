@@ -5,11 +5,17 @@ import "time"
 // AuditAction identifica la operación auditada.
 type AuditAction string
 
-// ActionCreateAccount es la creación de una cuenta.
-const ActionCreateAccount AuditAction = "account.create"
+// Operaciones que se auditan.
+const (
+	ActionCreateAccount  AuditAction = "account.create"
+	ActionCreateTransfer AuditAction = "transfer.create"
+)
 
-// ResourceAccount es el tipo de recurso de las cuentas.
-const ResourceAccount = "account"
+// Tipos de recurso de los eventos.
+const (
+	ResourceAccount  = "account"
+	ResourceTransfer = "transfer"
+)
 
 // AuditResult resume cómo terminó una operación.
 type AuditResult string
@@ -23,8 +29,12 @@ const (
 
 // AuditMetadata es la lista cerrada de datos adicionales que se pueden auditar.
 type AuditMetadata struct {
-	InitialBalanceCents *int64 `json:"initial_balance_cents,omitempty"`
-	InvalidField        string `json:"invalid_field,omitempty"`
+	InitialBalanceCents  *int64 `json:"initial_balance_cents,omitempty"`
+	SourceAccountID      string `json:"source_account_id,omitempty"`
+	DestinationAccountID string `json:"destination_account_id,omitempty"`
+	AmountCents          int64  `json:"amount_cents,omitempty"`
+	Attempts             int    `json:"attempts,omitempty"`
+	InvalidField         string `json:"invalid_field,omitempty"`
 }
 
 // Origin identifica la petición que inició una operación.
@@ -63,6 +73,7 @@ type AuditEvent struct {
 
 // AuditFilter limita la consulta de eventos. Los campos vacíos no filtran.
 type AuditFilter struct {
+	// AccountID incluye las transferencias donde la cuenta es origen o destino.
 	AccountID string
 	Result    AuditResult
 	RequestID string

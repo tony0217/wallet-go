@@ -5,8 +5,27 @@ import (
 	"fmt"
 )
 
-// ErrAccountNotFound indica que no existe una cuenta con el ID pedido.
-var ErrAccountNotFound = errors.New("account not found")
+// Resultados de negocio que impiden una operación.
+var (
+	ErrAccountNotFound   = errors.New("account not found")
+	ErrTransferNotFound  = errors.New("transfer not found")
+	ErrInsufficientFunds = errors.New("insufficient funds")
+)
+
+// CodeInsufficientFunds es el código que ven el cliente y la auditoría.
+const CodeInsufficientFunds = "INSUFFICIENT_FUNDS"
+
+// RetriesExhaustedError indica que otras operaciones retuvieron las cuentas demasiado tiempo.
+type RetriesExhaustedError struct {
+	Attempts int
+	Err      error
+}
+
+func (e *RetriesExhaustedError) Error() string {
+	return fmt.Sprintf("gave up after %d attempts: %v", e.Attempts, e.Err)
+}
+
+func (e *RetriesExhaustedError) Unwrap() error { return e.Err }
 
 // ValidationError señala el campo que no cumple una regla. Message se muestra al usuario.
 type ValidationError struct {
