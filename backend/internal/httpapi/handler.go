@@ -13,6 +13,7 @@ import (
 type Dependencies struct {
 	Logger         *slog.Logger
 	Accounts       *service.Accounts
+	Transfers      *service.Transfers
 	Audit          *service.Audit
 	Database       pinger
 	RequestTimeout time.Duration
@@ -32,6 +33,8 @@ func NewHandler(dependencies Dependencies) http.Handler {
 	mux.HandleFunc("GET /v1/accounts", a.listAccounts)
 	mux.HandleFunc("GET /v1/accounts/{id}", a.getAccount)
 	mux.HandleFunc("GET /v1/accounts/{id}/movements", a.listMovements)
+	mux.HandleFunc("POST /v1/transfers", a.createTransfer)
+	mux.HandleFunc("GET /v1/transfers/{id}", a.getTransfer)
 	mux.HandleFunc("GET /v1/audit-events", a.listAuditEvents)
 	return a.trackRequest(mux)
 }

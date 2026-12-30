@@ -12,7 +12,7 @@ import (
 
 type auditEventRow struct {
 	ID           int64     `gorm:"primaryKey"`
-	CreatedAt    time.Time `gorm:"autoCreateTime:false;default:now()"`
+	CreatedAt    time.Time `gorm:"autoCreateTime:false;default:clock_timestamp()"`
 	RequestID    string
 	SessionID    *string
 	Action       domain.AuditAction
@@ -70,7 +70,9 @@ func insertAuditRecord(db *gorm.DB, record domain.AuditRecord) error {
 func (s *Store) AuditEvents(ctx context.Context, filter domain.AuditFilter, page domain.PageRequest) (domain.Page[domain.AuditEvent], error) {
 	query := s.db.WithContext(ctx)
 	if filter.AccountID != "" {
-		query = query.Where("resource_type = ? AND resource_id = ?", domain.ResourceAccount, filter.AccountID)
+		query = query.Where(`(resource_type = ? AND resource_id = ?)
+			OR metadata->>'source_account_id' = ? OR metadata->>'destination_account_id' = ?`,
+			domain.ResourceAccount, filter.AccountID, filter.AccountID, filter.AccountID)
 	}
 	if filter.Result != "" {
 		query = query.Where("result = ?", filter.Result)

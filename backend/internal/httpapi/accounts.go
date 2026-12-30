@@ -37,6 +37,7 @@ type movementResponse struct {
 	ID          int64               `json:"id"`
 	Type        domain.MovementType `json:"type"`
 	AmountCents int64               `json:"amount_cents"`
+	TransferID  *string             `json:"transfer_id"`
 	CreatedAt   time.Time           `json:"created_at"`
 }
 
@@ -49,7 +50,7 @@ func (a *api) createAccount(w http.ResponseWriter, r *http.Request) {
 	account, err := a.openAccount(w, r)
 	if err != nil {
 		failure := toAPIError(err)
-		a.recordFailure(r, domain.ActionCreateAccount, domain.ResourceAccount, failure)
+		a.recordFailure(r, domain.ActionCreateAccount, domain.ResourceAccount, domain.AuditMetadata{}, failure)
 		a.fail(w, r, failure)
 		return
 	}
@@ -119,7 +120,13 @@ func (a *api) listMovements(w http.ResponseWriter, r *http.Request) {
 		NextCursor: nullIfZero(page.NextCursor),
 	}
 	for _, movement := range page.Items {
-		response.Movements = append(response.Movements, movementResponse(movement))
+		response.Movements = append(response.Movements, movementResponse{
+			ID:          movement.ID,
+			Type:        movement.Type,
+			AmountCents: movement.AmountCents,
+			TransferID:  nullIfZero(movement.TransferID),
+			CreatedAt:   movement.CreatedAt,
+		})
 	}
 	a.writeJSON(w, r, http.StatusOK, response)
 }

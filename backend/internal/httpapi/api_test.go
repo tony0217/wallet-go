@@ -18,20 +18,50 @@ import (
 	"github.com/tony0217/wallet-go/backend/internal/testdb"
 )
 
-const requestTimeout = 5 * time.Second
+const (
+	requestTimeout = 10 * time.Second
+	lockTimeout    = time.Second
+	maxConns       = 10
+)
 
 // testAPI es la API completa conectada a una base real.
 type testAPI struct {
-	handler http.Handler
-	pool    *sql.DB
-	logs    *bytes.Buffer
+	handler     http.Handler
+	pool        *sql.DB
+	logs        *bytes.Buffer
+	databaseURL string
+	limits      postgres.Limits
 }
 
 func newTestAPI(t *testing.T) testAPI {
 	t.Helper()
+	return newTestAPIWithLimits(t, postgres.Limits{LockTimeout: lockTimeout, RequestTimeout: requestTimeout})
+}
 
-	pool := testdb.Open(t)
-	store, err := postgres.NewStore(pool)
+func newTestAPIWithLimits(t *testing.T, limits postgres.Limits) testAPI {
+	t.Helper()
+	return connectAPI(t, testdb.URL(t), limits)
+}
+
+// replica es otra instancia de la API, con su propio pool, sobre la misma base.
+func (a testAPI) replica(t *testing.T) testAPI {
+	t.Helper()
+	return connectAPI(t, a.databaseURL, a.limits)
+}
+
+func connectAPI(t *testing.T, databaseURL string, limits postgres.Limits) testAPI {
+	t.Helper()
+
+	pool, err := postgres.OpenPool(databaseURL, maxConns, time.Minute)
+	if err != nil {
+		t.Fatalf("OpenPool() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := pool.Close(); err != nil {
+			t.Errorf("closing pool: %v", err)
+		}
+	})
+	store, err := postgres.NewStore(pool, limits)
 	if err != nil {
 		t.Fatalf("NewStore() error = %v", err)
 	}
@@ -39,11 +69,12 @@ func newTestAPI(t *testing.T) testAPI {
 	handler := httpapi.NewHandler(httpapi.Dependencies{
 		Logger:         slog.New(slog.NewJSONHandler(logs, nil)),
 		Accounts:       service.NewAccounts(store),
+		Transfers:      service.NewTransfers(store),
 		Audit:          service.NewAudit(store),
 		Database:       pool,
-		RequestTimeout: requestTimeout,
+		RequestTimeout: limits.RequestTimeout,
 	})
-	return testAPI{handler: handler, pool: pool, logs: logs}
+	return testAPI{handler: handler, pool: pool, logs: logs, databaseURL: databaseURL, limits: limits}
 }
 
 func (a testAPI) send(ctx context.Context, method, path, body string, header http.Header) *httptest.ResponseRecorder {
@@ -103,9 +134,10 @@ type accountBody struct {
 
 type movementsBody struct {
 	Movements []struct {
-		ID          int64  `json:"id"`
-		Type        string `json:"type"`
-		AmountCents int64  `json:"amount_cents"`
+		ID          int64   `json:"id"`
+		Type        string  `json:"type"`
+		AmountCents int64   `json:"amount_cents"`
+		TransferID  *string `json:"transfer_id"`
 	} `json:"movements"`
 	NextCursor *int64 `json:"next_cursor"`
 }

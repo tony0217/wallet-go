@@ -3,6 +3,7 @@ package postgres
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	gormpostgres "gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -13,11 +14,16 @@ import (
 
 // Store guarda y consulta los datos de la billetera.
 type Store struct {
-	db *gorm.DB
+	db          *gorm.DB
+	lockTimeout time.Duration
 }
 
-// NewStore usa GORM sobre un pool ya abierto.
-func NewStore(pool *sql.DB) (*Store, error) {
+// NewStore usa GORM sobre un pool ya abierto. Rechaza límites con los que no cabrían los reintentos.
+func NewStore(pool *sql.DB, limits Limits) (*Store, error) {
+	if err := limits.validate(); err != nil {
+		return nil, err
+	}
+
 	db, err := gorm.Open(gormpostgres.New(gormpostgres.Config{Conn: pool}), &gorm.Config{
 		// El logger de GORM escribe el SQL con sus valores. Los errores ya se devuelven a quien llama.
 		Logger: logger.Discard,
@@ -27,7 +33,7 @@ func NewStore(pool *sql.DB) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening gorm: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, lockTimeout: limits.LockTimeout}, nil
 }
 
 // newestFirst pide una fila de más para saber si existe otra página.

@@ -27,7 +27,9 @@ type auditEventsResponse struct {
 }
 
 // recordFailure audita una operación que no cambió nada. Si no puede, la respuesta sigue igual.
-func (a *api) recordFailure(r *http.Request, action domain.AuditAction, resourceType string, failure apiError) {
+func (a *api) recordFailure(r *http.Request, action domain.AuditAction, resourceType string, metadata domain.AuditMetadata, failure apiError) {
+	metadata.InvalidField = failure.invalidField
+
 	result := domain.ResultRejected
 	if failure.status >= http.StatusInternalServerError {
 		result = domain.ResultError
@@ -39,7 +41,7 @@ func (a *api) recordFailure(r *http.Request, action domain.AuditAction, resource
 		ResourceType: resourceType,
 		Result:       result,
 		ErrorCode:    failure.code,
-		Metadata:     domain.AuditMetadata{InvalidField: failure.invalidField},
+		Metadata:     metadata,
 	})
 	if err != nil {
 		a.logError(r, "audit event not recorded", err)

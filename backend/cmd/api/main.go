@@ -41,7 +41,10 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
-	store, err := postgres.NewStore(pool)
+	store, err := postgres.NewStore(pool, postgres.Limits{
+		LockTimeout:    cfg.LockTimeout,
+		RequestTimeout: cfg.RequestTimeout,
+	})
 	if err != nil {
 		return fmt.Errorf("creating store: %w", err)
 	}
@@ -49,6 +52,7 @@ func run(logger *slog.Logger) error {
 	handler := httpapi.NewHandler(httpapi.Dependencies{
 		Logger:         logger,
 		Accounts:       service.NewAccounts(store),
+		Transfers:      service.NewTransfers(store),
 		Audit:          service.NewAudit(store),
 		Database:       pool,
 		RequestTimeout: cfg.RequestTimeout,

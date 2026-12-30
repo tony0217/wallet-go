@@ -1,0 +1,88 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/tony0217/wallet-go/backend/internal/domain"
+)
+
+type createTransferRequest struct {
+	SourceAccountID      string `json:"source_account_id"`
+	DestinationAccountID string `json:"destination_account_id"`
+	AmountCents          int64  `json:"amount_cents"`
+}
+
+type transferResponse struct {
+	ID                   string    `json:"id"`
+	SourceAccountID      string    `json:"source_account_id"`
+	DestinationAccountID string    `json:"destination_account_id"`
+	AmountCents          int64     `json:"amount_cents"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (a *api) createTransfer(w http.ResponseWriter, r *http.Request) {
+	request, err := readTransferRequest(w, r)
+	if err != nil {
+		a.failTransfer(w, r, createTransferRequest{}, err)
+		return
+	}
+
+	transfer, err := a.Transfers.Create(r.Context(), originFrom(r.Context()),
+		request.SourceAccountID, request.DestinationAccountID, request.AmountCents)
+	if err != nil {
+		a.failTransfer(w, r, request, err)
+		return
+	}
+	a.writeJSON(w, r, http.StatusCreated, transferResponse(transfer))
+}
+
+// readTransferRequest devuelve los ID ya normalizados, o un error y ningún dato.
+func readTransferRequest(w http.ResponseWriter, r *http.Request) (createTransferRequest, error) {
+	var body createTransferRequest
+	if err := decodeJSON(w, r, &body); err != nil {
+		return createTransferRequest{}, err
+	}
+	source, err := parseUUID("source_account_id", body.SourceAccountID)
+	if err != nil {
+		return createTransferRequest{}, err
+	}
+	destination, err := parseUUID("destination_account_id", body.DestinationAccountID)
+	if err != nil {
+		return createTransferRequest{}, err
+	}
+	return createTransferRequest{SourceAccountID: source, DestinationAccountID: destination, AmountCents: body.AmountCents}, nil
+}
+
+func (a *api) failTransfer(w http.ResponseWriter, r *http.Request, request createTransferRequest, err error) {
+	failure := toAPIError(err)
+	// El rechazo por saldo ya se guardó en la transacción que lo decidió.
+	if !errors.Is(err, domain.ErrInsufficientFunds) {
+		metadata := domain.AuditMetadata{
+			SourceAccountID:      request.SourceAccountID,
+			DestinationAccountID: request.DestinationAccountID,
+			AmountCents:          request.AmountCents,
+		}
+		if exhausted, ok := errors.AsType[*domain.RetriesExhaustedError](err); ok {
+			metadata.Attempts = exhausted.Attempts
+		}
+		a.recordFailure(r, domain.ActionCreateTransfer, domain.ResourceTransfer, metadata, failure)
+	}
+	a.fail(w, r, failure)
+}
+
+func (a *api) getTransfer(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUUID("id", r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, toAPIError(err))
+		return
+	}
+
+	transfer, err := a.Transfers.Get(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, toAPIError(err))
+		return
+	}
+	a.writeJSON(w, r, http.StatusOK, transferResponse(transfer))
+}

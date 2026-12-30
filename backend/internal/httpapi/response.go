@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 )
 
 var errMalformedJSON = errors.New("malformed json")
+
+const retryAfterSeconds = "1"
 
 // apiError es lo que ve el cliente. La causa solo llega a los logs.
 type apiError struct {
@@ -30,11 +33,19 @@ func toAPIError(err error) apiError {
 		}
 	}
 
+	if _, ok := errors.AsType[*domain.RetriesExhaustedError](err); ok || errors.Is(err, context.DeadlineExceeded) {
+		return apiError{status: http.StatusServiceUnavailable, code: "TEMPORARILY_UNAVAILABLE", message: "El servicio está ocupado. Intenta de nuevo en un momento", cause: err}
+	}
+
 	switch {
 	case errors.Is(err, errMalformedJSON):
 		return apiError{status: http.StatusBadRequest, code: "MALFORMED_JSON", message: "El cuerpo de la petición no es un JSON válido", cause: err}
 	case errors.Is(err, domain.ErrAccountNotFound):
 		return apiError{status: http.StatusNotFound, code: "ACCOUNT_NOT_FOUND", message: "La cuenta no existe", cause: err}
+	case errors.Is(err, domain.ErrTransferNotFound):
+		return apiError{status: http.StatusNotFound, code: "TRANSFER_NOT_FOUND", message: "La transferencia no existe", cause: err}
+	case errors.Is(err, domain.ErrInsufficientFunds):
+		return apiError{status: http.StatusConflict, code: domain.CodeInsufficientFunds, message: "Saldo insuficiente", cause: err}
 	default:
 		return apiError{status: http.StatusInternalServerError, code: "INTERNAL_ERROR", message: "Ocurrió un error inesperado", cause: err}
 	}
@@ -52,6 +63,9 @@ type errorDetail struct {
 func (a *api) fail(w http.ResponseWriter, r *http.Request, failure apiError) {
 	if failure.status >= http.StatusInternalServerError {
 		a.logError(r, "request failed", failure.cause)
+	}
+	if failure.status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", retryAfterSeconds)
 	}
 	a.writeJSON(w, r, failure.status, errorResponse{
 		Error: errorDetail{Code: failure.code, Message: failure.message},

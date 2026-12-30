@@ -32,9 +32,10 @@ func (r accountRow) toDomain() domain.Account {
 type movementRow struct {
 	ID          int64 `gorm:"primaryKey"`
 	AccountID   string
+	TransferID  *string
 	Type        domain.MovementType
 	AmountCents int64
-	CreatedAt   time.Time `gorm:"autoCreateTime:false;default:now()"`
+	CreatedAt   time.Time `gorm:"autoCreateTime:false;default:clock_timestamp()"`
 }
 
 func (movementRow) TableName() string { return "movements" }
@@ -44,6 +45,7 @@ func (r movementRow) toDomain() domain.Movement {
 		ID:          r.ID,
 		Type:        r.Type,
 		AmountCents: r.AmountCents,
+		TransferID:  emptyIfNull(r.TransferID),
 		CreatedAt:   r.CreatedAt.UTC(),
 	}
 }
