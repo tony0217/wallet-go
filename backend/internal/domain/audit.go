@@ -34,6 +34,7 @@ type AuditMetadata struct {
 	DestinationAccountID string `json:"destination_account_id,omitempty"`
 	AmountCents          int64  `json:"amount_cents,omitempty"`
 	Attempts             int    `json:"attempts,omitempty"`
+	IdempotentReplay     bool   `json:"idempotent_replay,omitempty"`
 	InvalidField         string `json:"invalid_field,omitempty"`
 }
 

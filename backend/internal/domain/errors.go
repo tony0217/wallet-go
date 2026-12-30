@@ -10,6 +10,8 @@ var (
 	ErrAccountNotFound   = errors.New("account not found")
 	ErrTransferNotFound  = errors.New("transfer not found")
 	ErrInsufficientFunds = errors.New("insufficient funds")
+	// ErrIdempotencyKeyReused indica que la clave ya se usó con otros datos.
+	ErrIdempotencyKeyReused = errors.New("idempotency key reused with different data")
 )
 
 // CodeInsufficientFunds es el código que ven el cliente y la auditoría.

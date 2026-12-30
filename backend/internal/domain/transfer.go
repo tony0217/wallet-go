@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"math"
 	"time"
 )
@@ -28,6 +30,13 @@ func NewTransfer(sourceAccountID, destinationAccountID string, amountCents int64
 		DestinationAccountID: destinationAccountID,
 		AmountCents:          amountCents,
 	}, nil
+}
+
+// Fingerprint identifica los datos de la transferencia. Usa los datos ya validados y no el
+// JSON recibido, para que un espacio o el orden de los campos no la hagan parecer distinta.
+func (t Transfer) Fingerprint() []byte {
+	hash := sha256.Sum256(fmt.Appendf(nil, "%s|%s|%d", t.SourceAccountID, t.DestinationAccountID, t.AmountCents))
+	return hash[:]
 }
 
 // Apply pasa el monto de una cuenta a la otra. Si devuelve un error, no cambia ningún saldo.
