@@ -2,10 +2,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/tony0217/wallet-go/backend/internal/config"
@@ -14,18 +18,27 @@ import (
 	"github.com/tony0217/wallet-go/backend/internal/service"
 )
 
-const readHeaderTimeout = 5 * time.Second
+const (
+	readHeaderTimeout = 5 * time.Second
+	// Lo que puede tardar una petición después de agotar su tiempo: auditar el fallo y responder.
+	drainMargin = 3 * time.Second
+)
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
-	if err := run(logger); err != nil {
-		logger.Error("api stopped", "error", err)
+	// Docker detiene el contenedor con SIGTERM; Ctrl+C envía Interrupt.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Tras la primera señal, una segunda detiene el proceso sin esperar.
+	context.AfterFunc(ctx, stop)
+
+	if err := run(ctx, logger); err != nil {
+		logger.Error("api failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
+func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
@@ -59,11 +72,15 @@ func run(logger *slog.Logger) error {
 		AllowedOrigins: cfg.AllowedOrigins,
 	})
 	server := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
 		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", fmt.Sprintf(":%d", cfg.Port))
+	if err != nil {
+		return fmt.Errorf("opening port: %w", err)
 	}
 
 	logger.Info("api listening", "port", cfg.Port)
-	return fmt.Errorf("serving http: %w", server.ListenAndServe())
+	return serve(ctx, logger, server, listener, cfg.RequestTimeout+drainMargin)
 }

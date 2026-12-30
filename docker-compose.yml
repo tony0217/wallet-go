@@ -46,6 +46,8 @@ services:
       LOCK_TIMEOUT: 1s
       # Para el navegador, localhost y 127.0.0.1 son orígenes distintos.
       ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    # Mayor que REQUEST_TIMEOUT más 3 s, lo que la API espera a las peticiones en curso.
+    stop_grace_period: 15s
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
