@@ -264,6 +264,7 @@ func TestTransfer_OnlyTheAvailableBalanceIsSpent(t *testing.T) {
 		return replicas[i%len(replicas)].transfer(t.Context(), source, destination, 10_000)
 	})
 
+	t.Logf("%d simultaneous transfers: %v", transfers, outcomes)
 	if len(outcomes) != 2 || outcomes["201"] != 10 || outcomes[insufficientFunds] != 90 {
 		t.Errorf("outcomes = %v, want exactly 10 created and 90 rejected for insufficient funds", outcomes)
 	}

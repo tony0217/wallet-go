@@ -30,11 +30,28 @@ func runSeed(t *testing.T, pool *sql.DB, wantCreated int) {
 	}
 }
 
-func TestRun_TwiceDoesNotDuplicate(t *testing.T) {
+// snapshot describe todas las cuentas y movimientos, con sus ID y fechas.
+func snapshot(t *testing.T, pool *sql.DB) string {
+	t.Helper()
+	var rows string
+	err := pool.QueryRowContext(t.Context(), `
+		SELECT (SELECT json_agg(a ORDER BY a.id)::text FROM accounts a) || (SELECT json_agg(m ORDER BY m.id)::text FROM movements m)`).Scan(&rows)
+	if err != nil {
+		t.Fatalf("reading accounts and movements: %v", err)
+	}
+	return rows
+}
+
+func TestRun_TwiceLeavesTheSameAccounts(t *testing.T) {
 	pool := testdb.Open(t)
 
 	runSeed(t, pool, demoAccounts)
+	before := snapshot(t, pool)
 	runSeed(t, pool, 0)
+
+	if after := snapshot(t, pool); after != before {
+		t.Errorf("after the second run = %s, want %s", after, before)
+	}
 
 	if got := queryInt(t, pool, "SELECT count(*) FROM accounts"); got != demoAccounts {
 		t.Errorf("accounts = %d, want %d", got, demoAccounts)

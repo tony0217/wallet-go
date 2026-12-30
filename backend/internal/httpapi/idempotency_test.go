@@ -33,6 +33,7 @@ func TestIdempotency_SimultaneousRequestsTransferOnce(t *testing.T) {
 		return response
 	})
 
+	t.Logf("%d simultaneous requests with the same key: %v, %d transfer saved", requests, outcomes, api.count(t, "SELECT count(*) FROM transfers"))
 	if len(outcomes) != 1 || outcomes["201"] != requests {
 		t.Fatalf("outcomes = %v, want %d created", outcomes, requests)
 	}
