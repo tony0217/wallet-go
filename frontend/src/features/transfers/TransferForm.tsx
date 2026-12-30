@@ -4,6 +4,7 @@ import type { Account } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
+import { accountLabel } from '@/lib/account'
 import { isUncertain, useIdempotencyKey } from '@/lib/idempotencyKey'
 import { formatMoney, parseMoney } from '@/lib/money'
 import { type Preview, TransferPreview } from './TransferPreview'
@@ -103,7 +104,7 @@ export function TransferForm({ accounts, initialSourceId }: { accounts: Account[
 function Options({ accounts }: { accounts: Account[] }) {
   return accounts.map((account) => (
     <option key={account.id} value={account.id}>
-      {account.name}
+      {accountLabel(account)}
     </option>
   ))
 }

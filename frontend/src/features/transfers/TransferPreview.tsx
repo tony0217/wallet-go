@@ -1,4 +1,5 @@
 import type { Account } from '@/api/types'
+import { accountLabel } from '@/lib/account'
 import { formatChange, formatMoney } from '@/lib/money'
 
 export interface Preview {
@@ -26,7 +27,7 @@ function Balance({ account, change }: { account: Account; change: number }) {
   return (
     <div className="border-b border-border py-4.5">
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
-        <span className="min-w-0 wrap-anywhere">{account.name}</span>
+        <span className="min-w-0 wrap-anywhere">{accountLabel(account)}</span>
         <strong className={change > 0 ? 'text-success' : change === 0 ? 'text-muted-foreground' : undefined}>
           {change === 0 ? 'Sin cambio' : formatChange(change)}
         </strong>

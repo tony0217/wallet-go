@@ -22,7 +22,7 @@ it('invita a crear la primera cuenta y la guarda en centavos', async () => {
   await userEvent.type(screen.getByLabelText('Saldo inicial en pesos'), '1,000')
   await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }))
 
-  expect(await screen.findByRole('heading', { name: 'Ana' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Ana ···0001' })).toBeInTheDocument()
   expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ name: 'Ana', initial_balance_cents: 100000 })
 })
 
@@ -34,12 +34,12 @@ it('explica cada movimiento y trae la página siguiente', async () => {
   })
   renderWithApi(<AccountsScreen />)
 
-  expect(await screen.findByText('Transferencia a Luis')).toBeInTheDocument()
+  expect(await screen.findByText('Transferencia a Luis ···0002')).toBeInTheDocument()
   expect(screen.getByText('-$300.00')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Ver más' }))
 
   expect(await screen.findByText('Saldo inicial')).toBeInTheDocument()
-  expect(screen.getByText('Transferencia a Luis')).toBeInTheDocument()
+  expect(screen.getByText('Transferencia a Luis ···0002')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument()
   expect(calls.filter((call) => call.path.includes('/movements'))).toHaveLength(2)
 })
@@ -56,7 +56,7 @@ it('muestra el request_id y permite reintentar si no carga', async () => {
   isBroken = false
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
 
-  expect(await screen.findByRole('heading', { name: 'Ana' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Ana ···0001' })).toBeInTheDocument()
 })
 
 it('reintenta crear la cuenta con la misma clave si no conoce el resultado', async () => {
@@ -71,10 +71,19 @@ it('reintenta crear la cuenta con la misma clave si no conoce el resultado', asy
 
   await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
-  await screen.findByRole('heading', { name: 'Ana' })
+  await screen.findByRole('heading', { name: 'Ana ···0001' })
 
   const keys = calls.filter((call) => call.method === 'POST').map((call) => call.headers.get('Idempotency-Key'))
   expect(keys).toHaveLength(2)
   expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
   expect(keys[1]).toBe(keys[0])
+})
+
+it('distingue dos cuentas con el mismo nombre', async () => {
+  const otherAna = { ...ana, id: 'cccccccc-0000-4000-8000-00000000abcd' }
+  stubApi((call) => (call.path === '/v1/accounts' ? json(200, { accounts: [ana, otherAna] }) : json(200, { movements: [], next_cursor: null })))
+  renderWithApi(<AccountsScreen />)
+
+  expect(await screen.findByRole('button', { name: /Ana ···0001/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Ana ···abcd/ })).toBeInTheDocument()
 })

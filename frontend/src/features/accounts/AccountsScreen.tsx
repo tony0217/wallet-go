@@ -3,6 +3,7 @@ import { useAccounts } from '@/api/queries'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
+import { accountLabel } from '@/lib/account'
 import { formatMoney } from '@/lib/money'
 import { AccountDetail } from './AccountDetail'
 import { CreateAccountForm } from './CreateAccountForm'
@@ -56,7 +57,7 @@ export function AccountsScreen() {
                     onClick={() => setSelectedId(account.id)}
                     className="flex min-h-16 w-full items-center justify-between gap-4 px-3.5 py-2.5 text-left -outline-offset-2 aria-pressed:bg-accent aria-pressed:font-semibold"
                   >
-                    <span className="min-w-0 wrap-anywhere">{account.name}</span>
+                    <span className="min-w-0 wrap-anywhere">{accountLabel(account)}</span>
                     <span className="font-semibold whitespace-nowrap">{formatMoney(account.balance_cents)}</span>
                   </button>
                 </li>

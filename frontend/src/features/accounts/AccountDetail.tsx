@@ -4,6 +4,7 @@ import type { Account, Movement } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
+import { accountLabel } from '@/lib/account'
 import { formatDate } from '@/lib/date'
 import { formatChange, formatMoney } from '@/lib/money'
 import { transferPath } from '@/lib/route'
@@ -13,7 +14,7 @@ export function AccountDetail({ account, accounts }: { account: Account; account
     <section className="rounded-[10px] bg-card px-[clamp(18px,4vw,36px)] py-7">
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold wrap-anywhere">{account.name}</h2>
+          <h2 className="text-lg font-semibold wrap-anywhere">{accountLabel(account)}</h2>
           <p className="mt-1 text-[clamp(30px,8vw,42px)] leading-tight font-semibold font-stretch-[112%]">
             {formatMoney(account.balance_cents)} <span className="text-base font-normal text-muted-foreground">MXN</span>
           </p>
@@ -67,6 +68,7 @@ function Movements({ accountId, accounts }: { accountId: string; accounts: Accou
 
 function describe(movement: Movement, accounts: Account[]): string {
   if (movement.type === 'initial_deposit') return 'Saldo inicial'
-  const other = accounts.find((account) => account.id === movement.counterparty_account_id)?.name ?? 'otra cuenta'
+  const counterparty = accounts.find((account) => account.id === movement.counterparty_account_id)
+  const other = counterparty ? accountLabel(counterparty) : 'otra cuenta'
   return movement.type === 'transfer_debit' ? `Transferencia a ${other}` : `Transferencia de ${other}`
 }

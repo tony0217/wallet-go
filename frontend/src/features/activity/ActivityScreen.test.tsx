@@ -27,8 +27,8 @@ it('cuenta lo que pasó y filtra los errores en el servidor', async () => {
   })
   renderWithApi(<ActivityScreen />)
 
-  expect(await screen.findByText('Cuenta de Ana creada con $1,000.00')).toBeInTheDocument()
-  expect(screen.getAllByText(/Transferencia de Ana a Luis por \$300\.00/)).toHaveLength(3)
+  expect(await screen.findByText('Cuenta de Ana ···0001 creada con $1,000.00')).toBeInTheDocument()
+  expect(screen.getAllByText(/Transferencia de Ana ···0001 a Luis ···0002 por \$300\.00/)).toHaveLength(3)
   expect(screen.getByText(/no cambió nada/)).toBeInTheDocument()
   expect(screen.getByText(/Saldo insuficiente/)).toBeInTheDocument()
 

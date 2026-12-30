@@ -5,6 +5,7 @@ import type { Account, AuditEvent, AuditResult } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
+import { accountLabel } from '@/lib/account'
 import { formatDate } from '@/lib/date'
 import { formatMoney } from '@/lib/money'
 
@@ -92,7 +93,10 @@ function Timeline({ result }: { result?: AuditResult }) {
 }
 
 function describe({ action, resource_id, result, metadata }: AuditEvent, accounts: Account[]): string {
-  const nameOf = (id?: string | null) => accounts.find((account) => account.id === id)?.name ?? 'una cuenta desconocida'
+  const nameOf = (id?: string | null) => {
+    const account = accounts.find((candidate) => candidate.id === id)
+    return account ? accountLabel(account) : 'una cuenta desconocida'
+  }
   const amountOf = (cents?: number) => (cents === undefined ? 'un monto desconocido' : formatMoney(cents))
 
   if (action === 'transfer.create') {
