@@ -42,6 +42,8 @@ services:
       DB_MAX_CONNS: "20"
       DB_CONN_MAX_LIFETIME: 30m
       REQUEST_TIMEOUT: 10s
+      # Tres intentos, con hasta dos esperas cada uno, deben caber en REQUEST_TIMEOUT.
+      LOCK_TIMEOUT: 1s
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

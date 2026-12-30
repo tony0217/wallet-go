@@ -16,6 +16,7 @@ type Config struct {
 	DBMaxConns        int
 	DBConnMaxLifetime time.Duration
 	RequestTimeout    time.Duration
+	LockTimeout       time.Duration
 }
 
 // Load exige todas las variables e informa todos los problemas a la vez.
@@ -25,8 +26,9 @@ func Load() (Config, error) {
 	maxConns, maxConnsErr := positiveInt("DB_MAX_CONNS")
 	connMaxLifetime, connMaxLifetimeErr := positiveDuration("DB_CONN_MAX_LIFETIME")
 	requestTimeout, requestTimeoutErr := positiveDuration("REQUEST_TIMEOUT")
+	lockTimeout, lockTimeoutErr := positiveDuration("LOCK_TIMEOUT")
 
-	if err := errors.Join(portErr, databaseURLErr, maxConnsErr, connMaxLifetimeErr, requestTimeoutErr); err != nil {
+	if err := errors.Join(portErr, databaseURLErr, maxConnsErr, connMaxLifetimeErr, requestTimeoutErr, lockTimeoutErr); err != nil {
 		return Config{}, err
 	}
 
@@ -36,6 +38,7 @@ func Load() (Config, error) {
 		DBMaxConns:        maxConns,
 		DBConnMaxLifetime: connMaxLifetime,
 		RequestTimeout:    requestTimeout,
+		LockTimeout:       lockTimeout,
 	}, nil
 }
 
