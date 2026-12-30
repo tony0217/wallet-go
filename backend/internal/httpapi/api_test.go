@@ -23,6 +23,8 @@ const (
 	lockTimeout    = time.Second
 	maxConns       = 10
 	allowedOrigin  = "http://localhost:3000"
+	// Mismo equipo, pero para el navegador es otro origen.
+	otherAllowedOrigin = "http://127.0.0.1:3000"
 )
 
 // testAPI es la API completa conectada a una base real.
@@ -74,7 +76,7 @@ func connectAPI(t *testing.T, databaseURL string, limits postgres.Limits) testAP
 		Audit:          service.NewAudit(store),
 		Database:       pool,
 		RequestTimeout: limits.RequestTimeout,
-		AllowedOrigin:  allowedOrigin,
+		AllowedOrigins: []string{allowedOrigin, otherAllowedOrigin},
 	})
 	return testAPI{handler: handler, pool: pool, logs: logs, databaseURL: databaseURL, limits: limits}
 }

@@ -17,8 +17,8 @@ type Dependencies struct {
 	Audit          *service.Audit
 	Database       pinger
 	RequestTimeout time.Duration
-	// AllowedOrigin es la dirección del frontend, por ejemplo http://localhost:3000.
-	AllowedOrigin string
+	// AllowedOrigins son las direcciones exactas del frontend, por ejemplo http://localhost:3000.
+	AllowedOrigins []string
 }
 
 type api struct {

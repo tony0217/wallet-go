@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,7 +18,7 @@ type Config struct {
 	DBConnMaxLifetime time.Duration
 	RequestTimeout    time.Duration
 	LockTimeout       time.Duration
-	AllowedOrigin     string
+	AllowedOrigins    []string
 }
 
 // Load exige todas las variables e informa todos los problemas a la vez.
@@ -28,9 +29,9 @@ func Load() (Config, error) {
 	connMaxLifetime, connMaxLifetimeErr := positiveDuration("DB_CONN_MAX_LIFETIME")
 	requestTimeout, requestTimeoutErr := positiveDuration("REQUEST_TIMEOUT")
 	lockTimeout, lockTimeoutErr := positiveDuration("LOCK_TIMEOUT")
-	allowedOrigin, allowedOriginErr := required("ALLOWED_ORIGIN")
+	allowedOrigins, allowedOriginsErr := required("ALLOWED_ORIGINS")
 
-	if err := errors.Join(portErr, databaseURLErr, maxConnsErr, connMaxLifetimeErr, requestTimeoutErr, lockTimeoutErr, allowedOriginErr); err != nil {
+	if err := errors.Join(portErr, databaseURLErr, maxConnsErr, connMaxLifetimeErr, requestTimeoutErr, lockTimeoutErr, allowedOriginsErr); err != nil {
 		return Config{}, err
 	}
 
@@ -41,7 +42,7 @@ func Load() (Config, error) {
 		DBConnMaxLifetime: connMaxLifetime,
 		RequestTimeout:    requestTimeout,
 		LockTimeout:       lockTimeout,
-		AllowedOrigin:     allowedOrigin,
+		AllowedOrigins:    strings.Split(allowedOrigins, ","),
 	}, nil
 }
 

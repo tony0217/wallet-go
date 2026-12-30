@@ -15,7 +15,9 @@ func TestCORS_PreflightAllowsOnlyTheFrontend(t *testing.T) {
 		wantAllow string
 	}{
 		{allowedOrigin, allowedOrigin},
+		{otherAllowedOrigin, otherAllowedOrigin},
 		{otherOrigin, ""},
+		{allowedOrigin + ".evil.example", ""},
 	}
 
 	for _, tt := range tests {
@@ -35,6 +37,19 @@ func TestCORS_PreflightAllowsOnlyTheFrontend(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCORS_RejectedOriginIsLogged(t *testing.T) {
+	api := newTestAPI(t)
+
+	api.send(t.Context(), http.MethodOptions, "/v1/accounts", "", http.Header{
+		"Origin":                        {otherOrigin},
+		"Access-Control-Request-Method": {http.MethodGet},
+	})
+
+	if logs := api.logs.String(); !strings.Contains(logs, "origin not allowed") || !strings.Contains(logs, otherOrigin) {
+		t.Errorf("logs = %s, want the rejected origin", logs)
 	}
 }
 

@@ -44,7 +44,8 @@ services:
       REQUEST_TIMEOUT: 10s
       # Tres intentos, con hasta tres esperas cada uno, deben caber en REQUEST_TIMEOUT.
       LOCK_TIMEOUT: 1s
-      ALLOWED_ORIGIN: http://localhost:3000
+      # Para el navegador, localhost y 127.0.0.1 son orígenes distintos.
+      ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
