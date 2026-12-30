@@ -20,6 +20,14 @@
     {
       "key": "requestId",
       "value": ""
+    },
+    {
+      "key": "destinationId",
+      "value": ""
+    },
+    {
+      "key": "transferId",
+      "value": ""
     }
   ],
   "item": [
@@ -413,9 +421,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('devuelve el saldo', () => {",
+              "pm.test('devuelve la cuenta', () => {",
               "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().balance_cents).to.eql(100000);",
+              "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('accountId'));",
               "});"
             ]
           }
@@ -497,6 +505,483 @@
       ]
     },
     {
+      "name": "Crear cuenta de destino",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('crea la cuenta de destino', () => {",
+              "    pm.response.to.have.status(201);",
+              "    pm.collectionVariables.set('destinationId', pm.response.json().id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Luis\",\n  \"initial_balance_cents\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Segunda cuenta, para recibir la transferencia. Guarda su ID."
+      },
+      "response": [
+        {
+          "name": "201 - cuenta creada",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Luis\",\n  \"initial_balance_cents\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"7c1d9a52-6b3e-4c8f-a2d4-9e5b8f1c0d21\", \"name\": \"Luis\", \"balance_cents\": 0, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "Transferir",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('transfiere el dinero', () => {",
+              "    pm.response.to.have.status(201);",
+              "    pm.expect(pm.response.json().amount_cents).to.eql(30000);",
+              "    pm.collectionVariables.set('transferId', pm.response.json().id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/transfers",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "transfers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Transfiere 300.00 MXN. Todavía no hay clave de idempotencia: cada envío mueve el dinero otra vez."
+      },
+      "response": [
+        {
+          "name": "201 - transferencia hecha",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"source_account_id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"destination_account_id\": \"7c1d9a52-6b3e-4c8f-a2d4-9e5b8f1c0d21\", \"amount_cents\": 30000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        },
+        {
+          "name": "404 - cuenta inexistente",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"ACCOUNT_NOT_FOUND\", \"message\": \"La cuenta no existe\"}}"
+        },
+        {
+          "name": "503 - servicio ocupado",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Service Unavailable",
+          "code": 503,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Retry-After",
+              "value": "1"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"TEMPORARILY_UNAVAILABLE\", \"message\": \"El servicio está ocupado. Intenta de nuevo en un momento\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Consultar transferencia",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('devuelve la transferencia', () => {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('transferId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/transfers/{{transferId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "transfers",
+            "{{transferId}}"
+          ]
+        },
+        "description": "Consulta la última transferencia creada."
+      },
+      "response": [
+        {
+          "name": "200 - transferencia",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers",
+                "{{transferId}}"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"source_account_id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"destination_account_id\": \"7c1d9a52-6b3e-4c8f-a2d4-9e5b8f1c0d21\", \"amount_cents\": 30000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        },
+        {
+          "name": "404 - no existe",
+          "originalRequest": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers",
+                "{{transferId}}"
+              ]
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"TRANSFER_NOT_FOUND\", \"message\": \"La transferencia no existe\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Transferir sin saldo suficiente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rechaza por saldo insuficiente', () => {",
+              "    pm.response.to.have.status(409);",
+              "    pm.expect(pm.response.json().error.code).to.eql('INSUFFICIENT_FUNDS');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/transfers",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "transfers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 100000000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Ejemplo de rechazo: pide más de lo que tiene la cuenta. No mueve dinero, pero queda en la auditoría."
+      },
+      "response": [
+        {
+          "name": "409 - saldo insuficiente",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 100000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Conflict",
+          "code": 409,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"INSUFFICIENT_FUNDS\", \"message\": \"Saldo insuficiente\"}}"
+        }
+      ]
+    },
+    {
       "name": "Movimientos de la cuenta",
       "event": [
         {
@@ -504,9 +989,10 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('explica el saldo inicial', () => {",
+              "pm.test('incluye el depósito y la transferencia', () => {",
               "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().movements[0]).to.include({ type: 'initial_deposit', amount_cents: 100000 });",
+              "    const types = pm.response.json().movements.map((movement) => movement.type);",
+              "    pm.expect(types).to.include.members(['initial_deposit', 'transfer_debit']);",
               "});"
             ]
           }
@@ -569,7 +1055,7 @@
               "value": "application/json"
             }
           ],
-          "body": "{\"movements\": [{\"id\": 1, \"type\": \"initial_deposit\", \"amount_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}], \"next_cursor\": null}"
+          "body": "{\"movements\": [{\"id\": 2, \"type\": \"transfer_debit\", \"amount_cents\": -30000, \"transfer_id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"created_at\": \"2026-12-29T23:00:00Z\"}, {\"id\": 1, \"type\": \"initial_deposit\", \"amount_cents\": 100000, \"transfer_id\": null, \"created_at\": \"2026-12-29T23:00:00Z\"}], \"next_cursor\": null}"
         },
         {
           "name": "404 - no existe",
