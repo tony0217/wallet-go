@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
+
+	"github.com/tony0217/wallet-go/backend/internal/domain"
 )
 
 const (
@@ -37,6 +40,32 @@ func (l Limits) validate() error {
 			l.RequestTimeout, maxAttempts, l.LockTimeout, worstCase)
 	}
 	return nil
+}
+
+func setLockTimeout(tx *gorm.DB, timeout time.Duration) error {
+	// El tercer argumento limita el valor a esta transacción: la conexión vuelve limpia al pool.
+	value := fmt.Sprintf("%dms", timeout.Milliseconds())
+	if err := tx.Exec("SELECT set_config('lock_timeout', ?, true)", value).Error; err != nil {
+		return fmt.Errorf("setting lock timeout: %w", err)
+	}
+	return nil
+}
+
+// retryConflicts repite la transacción completa si choca con otra por los bloqueos.
+func retryConflicts[T any](ctx context.Context, try func(attempt int) (T, error)) (T, error) {
+	var none T
+	for attempt := 1; ; attempt++ {
+		result, err := try(attempt)
+		if !isRetryable(err) {
+			return result, err
+		}
+		if attempt == maxAttempts {
+			return none, &domain.RetriesExhaustedError{Attempts: attempt, Err: err}
+		}
+		if err := pauseBeforeRetry(ctx, attempt); err != nil {
+			return none, err
+		}
+	}
 }
 
 // isRetryable reconoce los fallos que se resuelven al repetir la transacción completa.

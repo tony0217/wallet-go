@@ -8,8 +8,9 @@ import (
 )
 
 type accountStore interface {
-	// CreateAccount guarda la cuenta, su depósito inicial y el evento, o nada.
-	CreateAccount(ctx context.Context, account domain.Account, record domain.AuditRecord) (domain.Account, error)
+	// CreateAccount guarda la cuenta, su depósito inicial, la clave y el evento, o nada. Si la clave ya
+	// se usó con los mismos datos, devuelve la cuenta original; con otros, domain.ErrIdempotencyKeyReused.
+	CreateAccount(ctx context.Context, idempotencyKey string, account domain.Account, record domain.AuditRecord) (domain.Account, error)
 	Account(ctx context.Context, id string) (domain.Account, error)
 	Accounts(ctx context.Context) ([]domain.Account, error)
 	Movements(ctx context.Context, accountID string, page domain.PageRequest) (domain.Page[domain.Movement], error)
@@ -26,13 +27,13 @@ func NewAccounts(store accountStore) *Accounts {
 }
 
 // Create abre una cuenta. Audita el éxito; los fallos los registra Audit.RecordFailure.
-func (s *Accounts) Create(ctx context.Context, origin domain.Origin, name string, initialBalanceCents int64) (domain.Account, error) {
+func (s *Accounts) Create(ctx context.Context, origin domain.Origin, idempotencyKey, name string, initialBalanceCents int64) (domain.Account, error) {
 	account, err := domain.NewAccount(name, initialBalanceCents)
 	if err != nil {
 		return domain.Account{}, err
 	}
 
-	return s.store.CreateAccount(ctx, account, domain.AuditRecord{
+	return s.store.CreateAccount(ctx, idempotencyKey, account, domain.AuditRecord{
 		Origin:       origin,
 		Action:       domain.ActionCreateAccount,
 		ResourceType: domain.ResourceAccount,

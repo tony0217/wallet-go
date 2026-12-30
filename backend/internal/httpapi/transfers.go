@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"time"
-	"uuid"
 
 	"github.com/tony0217/wallet-go/backend/internal/domain"
 	"github.com/tony0217/wallet-go/backend/internal/service"
@@ -41,9 +40,9 @@ func (a *api) createTransfer(w http.ResponseWriter, r *http.Request) {
 
 // readTransferRequest devuelve los ID ya normalizados, o un error y ningún dato.
 func readTransferRequest(w http.ResponseWriter, r *http.Request) (service.TransferRequest, error) {
-	key, err := uuid.Parse(r.Header.Get("Idempotency-Key"))
+	key, err := readIdempotencyKey(r)
 	if err != nil {
-		return service.TransferRequest{}, errIdempotencyKeyRequired
+		return service.TransferRequest{}, err
 	}
 	var body createTransferRequest
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -58,7 +57,7 @@ func readTransferRequest(w http.ResponseWriter, r *http.Request) (service.Transf
 		return service.TransferRequest{}, err
 	}
 	return service.TransferRequest{
-		IdempotencyKey:       key.String(),
+		IdempotencyKey:       key,
 		SourceAccountID:      source,
 		DestinationAccountID: destination,
 		AmountCents:          body.AmountCents,

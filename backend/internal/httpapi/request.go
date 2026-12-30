@@ -111,3 +111,12 @@ func parseTime(field, value string) (time.Time, error) {
 	}
 	return parsed, nil
 }
+
+// readIdempotencyKey devuelve la clave normalizada que identifica la operación del cliente.
+func readIdempotencyKey(r *http.Request) (string, error) {
+	key, err := uuid.Parse(r.Header.Get("Idempotency-Key"))
+	if err != nil {
+		return "", errIdempotencyKeyRequired
+	}
+	return key.String(), nil
+}

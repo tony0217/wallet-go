@@ -59,6 +59,10 @@ func (a *api) createAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) openAccount(w http.ResponseWriter, r *http.Request) (domain.Account, error) {
+	key, err := readIdempotencyKey(r)
+	if err != nil {
+		return domain.Account{}, err
+	}
 	var body createAccountRequest
 	if err := decodeJSON(w, r, &body); err != nil {
 		return domain.Account{}, err
@@ -66,7 +70,7 @@ func (a *api) openAccount(w http.ResponseWriter, r *http.Request) (domain.Accoun
 	if body.InitialBalanceCents == nil {
 		return domain.Account{}, &domain.ValidationError{Field: "initial_balance_cents", Message: "El saldo inicial es obligatorio"}
 	}
-	return a.Accounts.Create(r.Context(), originFrom(r.Context()), body.Name, *body.InitialBalanceCents)
+	return a.Accounts.Create(r.Context(), originFrom(r.Context()), key, body.Name, *body.InitialBalanceCents)
 }
 
 func (a *api) listAccounts(w http.ResponseWriter, r *http.Request) {

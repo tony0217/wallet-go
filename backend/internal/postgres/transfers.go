@@ -33,26 +33,17 @@ func (r transferRow) toDomain() domain.Transfer {
 	}
 }
 
-// CreateTransfer repite la transacción completa si choca con otra por los bloqueos.
+// CreateTransfer mueve el dinero una sola vez por clave, o no cambia nada.
 func (s *Store) CreateTransfer(ctx context.Context, idempotencyKey string, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
-	for attempt := 1; ; attempt++ {
+	return retryConflicts(ctx, func(attempt int) (domain.Transfer, error) {
 		record.Metadata.Attempts = attempt
-
-		created, err := s.tryTransfer(ctx, idempotencyKey, transfer, record)
-		if !isRetryable(err) {
-			return created, err
-		}
-		if attempt == maxAttempts {
-			return domain.Transfer{}, &domain.RetriesExhaustedError{Attempts: attempt, Err: err}
-		}
-		if err := pauseBeforeRetry(ctx, attempt); err != nil {
-			return domain.Transfer{}, err
-		}
-	}
+		return s.tryTransfer(ctx, idempotencyKey, transfer, record)
+	})
 }
 
 func (s *Store) tryTransfer(ctx context.Context, idempotencyKey string, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
-	var outcome transferOutcome
+	key := operationKey{operation: record.Action, key: idempotencyKey, requestHash: transfer.Fingerprint()}
+	var outcome operationOutcome
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := setLockTimeout(tx, s.lockTimeout); err != nil {
@@ -61,7 +52,7 @@ func (s *Store) tryTransfer(ctx context.Context, idempotencyKey string, transfer
 
 		var isReplay bool
 		var err error
-		if outcome, isReplay, err = transferOnce(tx, idempotencyKey, transfer); err != nil {
+		if outcome, isReplay, err = runOnce(tx, key, func() (operationOutcome, error) { return moveMoney(tx, transfer) }); err != nil {
 			return err
 		}
 
@@ -86,56 +77,29 @@ func (s *Store) tryTransfer(ctx context.Context, idempotencyKey string, transfer
 	return transfer, nil
 }
 
-// transferOnce mueve el dinero la primera vez que llega la clave. Después solo devuelve lo que pasó.
-func transferOnce(tx *gorm.DB, idempotencyKey string, transfer domain.Transfer) (outcome transferOutcome, isReplay bool, err error) {
-	requestHash := transfer.Fingerprint()
-	isNew, err := reserveKey(tx, idempotencyKey, requestHash)
-	if err != nil {
-		return transferOutcome{}, false, err
-	}
-	if !isNew {
-		outcome, err = savedOutcome(tx, idempotencyKey, requestHash)
-		return outcome, true, err
-	}
-
-	if outcome, err = moveMoney(tx, transfer); err != nil {
-		return transferOutcome{}, false, err
-	}
-	return outcome, false, saveOutcome(tx, idempotencyKey, outcome)
-}
-
 // moveMoney trata el saldo insuficiente como un resultado y no como un error, para que se confirme.
-func moveMoney(tx *gorm.DB, transfer domain.Transfer) (transferOutcome, error) {
+func moveMoney(tx *gorm.DB, transfer domain.Transfer) (operationOutcome, error) {
 	source, destination, err := lockAccounts(tx, transfer)
 	if err != nil {
-		return transferOutcome{}, err
+		return operationOutcome{}, err
 	}
 
 	err = transfer.Apply(&source, &destination)
 	if errors.Is(err, domain.ErrInsufficientFunds) {
-		return transferOutcome{ErrorCode: domain.CodeInsufficientFunds}, nil
+		return operationOutcome{ErrorCode: domain.CodeInsufficientFunds}, nil
 	}
 	if err != nil {
-		return transferOutcome{}, err
+		return operationOutcome{}, err
 	}
 
 	created, err := insertTransfer(tx, transfer)
 	if err != nil {
-		return transferOutcome{}, err
+		return operationOutcome{}, err
 	}
 	if err := saveBalances(tx, source, destination); err != nil {
-		return transferOutcome{}, err
+		return operationOutcome{}, err
 	}
-	return transferOutcome{TransferID: created.ID, CreatedAt: created.CreatedAt}, nil
-}
-
-func setLockTimeout(tx *gorm.DB, timeout time.Duration) error {
-	// El tercer argumento limita el valor a esta transacción: la conexión vuelve limpia al pool.
-	value := fmt.Sprintf("%dms", timeout.Milliseconds())
-	if err := tx.Exec("SELECT set_config('lock_timeout', ?, true)", value).Error; err != nil {
-		return fmt.Errorf("setting lock timeout: %w", err)
-	}
-	return nil
+	return operationOutcome{TransferID: created.ID, CreatedAt: created.CreatedAt}, nil
 }
 
 func lockAccounts(tx *gorm.DB, transfer domain.Transfer) (source, destination domain.Account, err error) {

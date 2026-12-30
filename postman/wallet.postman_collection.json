@@ -32,6 +32,10 @@
     {
       "key": "idempotencyKey",
       "value": ""
+    },
+    {
+      "key": "accountKey",
+      "value": ""
     }
   ],
   "item": [
@@ -124,6 +128,15 @@
       "name": "Crear cuenta",
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('accountKey', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
@@ -146,6 +159,10 @@
           {
             "key": "X-Session-ID",
             "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{accountKey}}"
           }
         ],
         "url": {
@@ -182,6 +199,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{accountKey}}"
               }
             ],
             "url": {
@@ -227,6 +248,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{accountKey}}"
               }
             ],
             "url": {
@@ -254,6 +279,261 @@
             }
           ],
           "body": "{\"error\": {\"code\": \"MALFORMED_JSON\", \"message\": \"El cuerpo de la petición no es un JSON válido\"}}"
+        },
+        {
+          "name": "400 - falta la clave",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": 100000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"IDEMPOTENCY_KEY_REQUIRED\", \"message\": \"Falta la cabecera Idempotency-Key, o no es un UUID\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Repetir la creación de la cuenta",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('devuelve la misma cuenta', () => {",
+              "    pm.response.to.have.status(201);",
+              "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('accountId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{accountKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": 100000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "La misma clave con los mismos datos devuelve la cuenta original, sin crear otra."
+      },
+      "response": [
+        {
+          "name": "201 - misma cuenta",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{accountKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana\",\n  \"initial_balance_cents\": 100000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"name\": \"Ana\", \"balance_cents\": 100000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "Reutilizar la clave de la cuenta con otro nombre",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rechaza la clave con otros datos', () => {",
+              "    pm.response.to.have.status(422);",
+              "    pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REUSED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{accountKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Luis\",\n  \"initial_balance_cents\": 100000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "La misma clave con otros datos se rechaza."
+      },
+      "response": [
+        {
+          "name": "422 - clave usada con otros datos",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{accountKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "accounts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Luis\",\n  \"initial_balance_cents\": 100000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Unprocessable Entity",
+          "code": 422,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"IDEMPOTENCY_KEY_REUSED\", \"message\": \"La clave de idempotencia ya se usó con otros datos\"}}"
         }
       ]
     },
@@ -284,6 +564,10 @@
           {
             "key": "X-Session-ID",
             "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
           }
         ],
         "url": {
@@ -320,6 +604,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -534,6 +822,10 @@
           {
             "key": "X-Session-ID",
             "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
           }
         ],
         "url": {
@@ -570,6 +862,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {

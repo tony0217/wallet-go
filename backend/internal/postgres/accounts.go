@@ -63,33 +63,61 @@ func (r movementRow) counterparty() string {
 	}
 }
 
-// CreateAccount guarda la cuenta, su depósito inicial y el evento de auditoría en una transacción.
-func (s *Store) CreateAccount(ctx context.Context, account domain.Account, record domain.AuditRecord) (domain.Account, error) {
-	row := accountRow{Name: account.Name, BalanceCents: account.BalanceCents}
+// CreateAccount guarda la cuenta, su depósito inicial, la clave y el evento en una transacción.
+func (s *Store) CreateAccount(ctx context.Context, idempotencyKey string, account domain.Account, record domain.AuditRecord) (domain.Account, error) {
+	// Dos peticiones con la misma clave se esperan entre sí, así que también pueden agotar la espera.
+	return retryConflicts(ctx, func(int) (domain.Account, error) {
+		return s.tryCreateAccount(ctx, idempotencyKey, account, record)
+	})
+}
+
+func (s *Store) tryCreateAccount(ctx context.Context, idempotencyKey string, account domain.Account, record domain.AuditRecord) (domain.Account, error) {
+	key := operationKey{operation: record.Action, key: idempotencyKey, requestHash: account.Fingerprint()}
+	var outcome operationOutcome
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&row).Error; err != nil {
-			return fmt.Errorf("inserting account: %w", err)
+		if err := setLockTimeout(tx, s.lockTimeout); err != nil {
+			return err
 		}
 
-		if row.BalanceCents > 0 {
-			deposit := movementRow{
-				AccountID:   row.ID,
-				Type:        domain.MovementInitialDeposit,
-				AmountCents: row.BalanceCents,
-			}
-			if err := tx.Create(&deposit).Error; err != nil {
-				return fmt.Errorf("inserting initial deposit: %w", err)
-			}
+		var isReplay bool
+		var err error
+		if outcome, isReplay, err = runOnce(tx, key, func() (operationOutcome, error) { return insertAccount(tx, account) }); err != nil {
+			return err
 		}
 
-		record.ResourceID = row.ID
+		record.Metadata.IdempotentReplay = isReplay
+		record.ResourceID = outcome.AccountID
 		return insertAuditRecord(tx, record)
 	})
 	if err != nil {
 		return domain.Account{}, fmt.Errorf("creating account: %w", err)
 	}
-	return row.toDomain(), nil
+
+	// Una repetida devuelve la cuenta como se creó, aunque su saldo ya haya cambiado.
+	account.ID = outcome.AccountID
+	account.CreatedAt = outcome.CreatedAt
+	return account, nil
+}
+
+// insertAccount guarda la cuenta y el movimiento que explica su saldo inicial.
+func insertAccount(tx *gorm.DB, account domain.Account) (operationOutcome, error) {
+	row := accountRow{Name: account.Name, BalanceCents: account.BalanceCents}
+	if err := tx.Create(&row).Error; err != nil {
+		return operationOutcome{}, fmt.Errorf("inserting account: %w", err)
+	}
+
+	if row.BalanceCents > 0 {
+		deposit := movementRow{
+			AccountID:   row.ID,
+			Type:        domain.MovementInitialDeposit,
+			AmountCents: row.BalanceCents,
+		}
+		if err := tx.Create(&deposit).Error; err != nil {
+			return operationOutcome{}, fmt.Errorf("inserting initial deposit: %w", err)
+		}
+	}
+	return operationOutcome{AccountID: row.ID, CreatedAt: row.CreatedAt.UTC()}, nil
 }
 
 // Account devuelve una cuenta o domain.ErrAccountNotFound.

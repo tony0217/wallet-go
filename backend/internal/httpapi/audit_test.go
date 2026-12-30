@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 )
 
 const validAccount = `{"name":"Ana","initial_balance_cents":100}`
@@ -62,7 +63,7 @@ func TestAuditEvents_SessionID(t *testing.T) {
 			api := newTestAPI(t)
 
 			response := api.send(t.Context(), http.MethodPost, "/v1/accounts", validAccount,
-				http.Header{"X-Session-Id": {tt.header}})
+				http.Header{"X-Session-Id": {tt.header}, "Idempotency-Key": {uuid.New().String()}})
 
 			decode[accountBody](t, response, http.StatusCreated)
 			got := api.auditEvents(t, "").AuditEvents[0].SessionID

@@ -2,6 +2,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -36,4 +38,11 @@ func NewAccount(name string, initialBalanceCents int64) (Account, error) {
 	}
 
 	return Account{Name: name, BalanceCents: initialBalanceCents}, nil
+}
+
+// Fingerprint identifica los datos con que se pide la cuenta, ya validados. El nombre va
+// al final porque puede contener el separador.
+func (a Account) Fingerprint() []byte {
+	hash := sha256.Sum256(fmt.Appendf(nil, "%d|%s", a.BalanceCents, a.Name))
+	return hash[:]
 }

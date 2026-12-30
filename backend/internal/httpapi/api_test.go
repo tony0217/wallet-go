@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/tony0217/wallet-go/backend/internal/httpapi"
 	"github.com/tony0217/wallet-go/backend/internal/postgres"
@@ -96,9 +97,10 @@ func (a testAPI) get(t *testing.T, path string) *httptest.ResponseRecorder {
 	return a.send(t.Context(), http.MethodGet, path, "", nil)
 }
 
+// createAccount usa una clave nueva: cada llamada es otra cuenta.
 func (a testAPI) createAccount(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	return a.send(t.Context(), http.MethodPost, "/v1/accounts", body, nil)
+	return a.createAccountWithKey(t, uuid.New().String(), body)
 }
 
 func (a testAPI) count(t *testing.T, query string, args ...any) int {
