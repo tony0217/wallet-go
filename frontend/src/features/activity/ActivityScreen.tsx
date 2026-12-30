@@ -26,6 +26,7 @@ const REASONS: Record<string, string> = {
   ACCOUNT_NOT_FOUND: 'La cuenta no existe',
   INVALID_DATA: 'Datos inválidos',
   IDEMPOTENCY_KEY_REUSED: 'La clave ya se usó con otros datos',
+  REQUEST_CANCELED: 'Se cortó la conexión antes de terminar',
   TEMPORARILY_UNAVAILABLE: 'El servicio estaba ocupado',
 }
 

@@ -16,6 +16,10 @@ var (
 
 const retryAfterSeconds = "1"
 
+// statusClientClosedRequest no es estándar: es la convención de nginx. El cliente ya no
+// está para leerlo, pero en los logs distingue un abandono de un fallo del servidor.
+const statusClientClosedRequest = 499
+
 // apiError es lo que ve el cliente. La causa solo llega a los logs.
 type apiError struct {
 	status       int
@@ -41,6 +45,8 @@ func toAPIError(err error) apiError {
 	}
 
 	switch {
+	case errors.Is(err, context.Canceled):
+		return apiError{status: statusClientClosedRequest, code: "REQUEST_CANCELED", message: "La petición se canceló antes de terminar", cause: err}
 	case errors.Is(err, errMalformedJSON):
 		return apiError{status: http.StatusBadRequest, code: "MALFORMED_JSON", message: "El cuerpo de la petición no es un JSON válido", cause: err}
 	case errors.Is(err, errIdempotencyKeyRequired):
@@ -54,8 +60,17 @@ func toAPIError(err error) apiError {
 	case errors.Is(err, domain.ErrInsufficientFunds):
 		return apiError{status: http.StatusConflict, code: domain.CodeInsufficientFunds, message: "Saldo insuficiente", cause: err}
 	default:
-		return apiError{status: http.StatusInternalServerError, code: "INTERNAL_ERROR", message: "Ocurrió un error inesperado", cause: err}
+		return internalError(err)
 	}
+}
+
+func internalError(cause error) apiError {
+	return apiError{status: http.StatusInternalServerError, code: "INTERNAL_ERROR", message: "Ocurrió un error inesperado", cause: cause}
+}
+
+// isTechnical distingue un fallo técnico de un rechazo por las reglas del negocio.
+func (e apiError) isTechnical() bool {
+	return e.status >= http.StatusInternalServerError || e.status == statusClientClosedRequest
 }
 
 type errorResponse struct {
@@ -74,6 +89,10 @@ func (a *api) fail(w http.ResponseWriter, r *http.Request, failure apiError) {
 	if failure.status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", retryAfterSeconds)
 	}
+	a.writeError(w, r, failure)
+}
+
+func (a *api) writeError(w http.ResponseWriter, r *http.Request, failure apiError) {
 	a.writeJSON(w, r, failure.status, errorResponse{
 		Error: errorDetail{Code: failure.code, Message: failure.message},
 	})

@@ -31,7 +31,7 @@ func (a *api) recordFailure(r *http.Request, action domain.AuditAction, resource
 	metadata.InvalidField = failure.invalidField
 
 	result := domain.ResultRejected
-	if failure.status >= http.StatusInternalServerError {
+	if failure.isTechnical() {
 		result = domain.ResultError
 	}
 

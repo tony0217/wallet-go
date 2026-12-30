@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"runtime/debug"
 	"time"
 	"uuid"
 
@@ -26,7 +28,7 @@ func (a *api) trackRequest(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, originKey{}, origin)
 
 		response := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(response, r.WithContext(ctx))
+		a.serveRecovering(response, r.WithContext(ctx), next)
 
 		a.Logger.InfoContext(ctx, "request completed",
 			"request_id", origin.RequestID,
@@ -35,6 +37,25 @@ func (a *api) trackRequest(next http.Handler) http.Handler {
 			"status", response.status,
 			"duration_ms", time.Since(origin.StartedAt).Milliseconds())
 	})
+}
+
+// serveRecovering convierte un panic en un 500 registrado con su request_id. Sin esto,
+// net/http cierra la conexión sin responder y la petición no aparece en los logs.
+func (a *api) serveRecovering(w *statusRecorder, r *http.Request, next http.Handler) {
+	defer func() {
+		cause := recover()
+		if cause == nil {
+			return
+		}
+		a.Logger.ErrorContext(r.Context(), "request panicked",
+			"request_id", originFrom(r.Context()).RequestID,
+			"error", fmt.Sprint(cause),
+			"stack", string(debug.Stack()))
+		if !w.wroteHeader {
+			a.writeError(w, r, internalError(nil))
+		}
+	}()
+	next.ServeHTTP(w, r)
 }
 
 // sessionID descarta lo que no sea un UUID, para no guardar datos personales por error.
@@ -53,10 +74,12 @@ func originFrom(ctx context.Context) domain.Origin {
 
 type statusRecorder struct {
 	http.ResponseWriter
-	status int
+	status      int
+	wroteHeader bool
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
 	r.status = status
+	r.wroteHeader = true
 	r.ResponseWriter.WriteHeader(status)
 }

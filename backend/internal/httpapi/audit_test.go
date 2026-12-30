@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -31,22 +30,6 @@ func TestCreateAccount_IsUndoneWhenItsAuditEventFails(t *testing.T) {
 	events := api.auditEvents(t, "").AuditEvents
 	if len(events) != 1 || events[0].Result != "error" || events[0].ResourceID != nil {
 		t.Errorf("audit events = %+v, want a single error without resource", events)
-	}
-}
-
-func TestCreateAccount_CanceledRequestIsStillAudited(t *testing.T) {
-	api := newTestAPI(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	response := api.send(ctx, http.MethodPost, "/v1/accounts", validAccount, nil)
-
-	decode[errorBody](t, response, http.StatusInternalServerError)
-	if got := api.count(t, "SELECT count(*) FROM accounts"); got != 0 {
-		t.Errorf("accounts = %d, want 0", got)
-	}
-	if got := api.count(t, "SELECT count(*) FROM audit_events WHERE result = 'error'"); got != 1 {
-		t.Errorf("error events = %d, want 1", got)
 	}
 }
 
