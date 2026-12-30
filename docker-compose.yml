@@ -53,6 +53,16 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8080
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      - api
+
   # Datos de demostración. Solo corre cuando se llama.
   seed:
     profiles: [seed]
@@ -84,6 +94,14 @@ services:
       migrate-test:
         condition: service_completed_successfully
 
+  web-tools:
+    profiles: [tools]
+    image: node:24.24.0-trixie-slim
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - web-modules:/app/node_modules
+
   db-test:
     profiles: [tools]
     image: postgres:17.12-trixie
@@ -113,3 +131,4 @@ volumes:
   db-data:
   go-modules:
   go-build-cache:
+  web-modules:

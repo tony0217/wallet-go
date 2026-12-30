@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* Los nombres de los colores son los que esperan los componentes de shadcn/ui. */
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-background: #eef1f6;
+  --color-foreground: #17203a;
+  --color-card: #ffffff;
+  --color-primary: #2a3b8f;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #e3e8fa;
+  --color-accent-foreground: #2a3b8f;
+  --color-muted: #d3d9e5;
+  --color-muted-foreground: #56607a;
+  --color-border: #d3d9e5;
+  --color-input: #8792ad;
+  --color-ring: #2a3b8f;
+  --color-success: #17633f;
+  --color-success-soft: #e0f1e8;
+  --color-warning: #7d4300;
+  --color-warning-soft: #fcefd9;
+  --color-destructive: #a3231c;
+  --color-destructive-soft: #fbe6e4;
+}
+
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
