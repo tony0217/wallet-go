@@ -28,6 +28,10 @@
     {
       "key": "transferId",
       "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
     }
   ],
   "item": [
@@ -605,6 +609,15 @@
       "name": "Transferir",
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
@@ -628,6 +641,10 @@
           {
             "key": "X-Session-ID",
             "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idempotencyKey}}"
           }
         ],
         "url": {
@@ -649,7 +666,7 @@
             }
           }
         },
-        "description": "Transfiere 300.00 MXN. Todavía no hay clave de idempotencia: cada envío mueve el dinero otra vez."
+        "description": "Transfiere 300.00 MXN. Cada envío genera una clave nueva, así que es otra transferencia. La clave queda guardada para la petición siguiente."
       },
       "response": [
         {
@@ -664,6 +681,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
               }
             ],
             "url": {
@@ -698,6 +719,51 @@
           "body": "{\"id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"source_account_id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"destination_account_id\": \"7c1d9a52-6b3e-4c8f-a2d4-9e5b8f1c0d21\", \"amount_cents\": 30000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
         },
         {
+          "name": "400 - falta la clave",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"IDEMPOTENCY_KEY_REQUIRED\", \"message\": \"Falta la cabecera Idempotency-Key, o no es un UUID\"}}"
+        },
+        {
           "name": "404 - cuenta inexistente",
           "originalRequest": {
             "method": "POST",
@@ -709,6 +775,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
               }
             ],
             "url": {
@@ -754,6 +824,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
               }
             ],
             "url": {
@@ -790,6 +864,216 @@
             }
           ],
           "body": "{\"error\": {\"code\": \"TEMPORARILY_UNAVAILABLE\", \"message\": \"El servicio está ocupado. Intenta de nuevo en un momento\"}}"
+        }
+      ]
+    },
+    {
+      "name": "Repetir la transferencia",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('devuelve la misma transferencia sin mover dinero otra vez', () => {",
+              "    pm.response.to.have.status(201);",
+              "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('transferId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idempotencyKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/transfers",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "transfers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Usa la misma clave y los mismos datos de \"Transferir\": simula un reintento. Puedes enviarla varias veces."
+      },
+      "response": [
+        {
+          "name": "201 - misma respuesta",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"source_account_id\": \"5f0c2f43-0d0c-4b1f-9f0e-3a1f6f0f7a10\", \"destination_account_id\": \"7c1d9a52-6b3e-4c8f-a2d4-9e5b8f1c0d21\", \"amount_cents\": 30000, \"created_at\": \"2026-12-29T23:00:00Z\"}"
+        }
+      ]
+    },
+    {
+      "name": "Reutilizar la clave con otro monto",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rechaza la clave reutilizada', () => {",
+              "    pm.response.to.have.status(422);",
+              "    pm.expect(pm.response.json().error.code).to.eql('IDEMPOTENCY_KEY_REUSED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Session-ID",
+            "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idempotencyKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/v1/transfers",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "v1",
+            "transfers"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30001\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Ejemplo de rechazo: la clave ya pertenece a una transferencia con otros datos."
+      },
+      "response": [
+        {
+          "name": "422 - clave usada con otros datos",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-ID",
+                "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transfers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_account_id\": \"{{accountId}}\",\n  \"destination_account_id\": \"{{destinationId}}\",\n  \"amount_cents\": 30001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Unprocessable Entity",
+          "code": 422,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\"error\": {\"code\": \"IDEMPOTENCY_KEY_REUSED\", \"message\": \"La clave de idempotencia ya se usó con otros datos\"}}"
         }
       ]
     },
@@ -910,6 +1194,10 @@
           {
             "key": "X-Session-ID",
             "value": "{{sessionId}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
           }
         ],
         "url": {
@@ -946,6 +1234,10 @@
               {
                 "key": "X-Session-ID",
                 "value": "{{sessionId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
