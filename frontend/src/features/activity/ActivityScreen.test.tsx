@@ -29,7 +29,7 @@ it('cuenta lo que pasó y filtra los errores en el servidor', async () => {
 
   expect(await screen.findByText('Cuenta de Ana creada con $1,000.00')).toBeInTheDocument()
   expect(screen.getAllByText(/Transferencia de Ana a Luis por \$300\.00/)).toHaveLength(3)
-  expect(screen.getByText(/no movió dinero otra vez/)).toBeInTheDocument()
+  expect(screen.getByText(/no cambió nada/)).toBeInTheDocument()
   expect(screen.getByText(/Saldo insuficiente/)).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Errores' }))

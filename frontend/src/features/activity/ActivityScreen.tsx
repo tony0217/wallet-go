@@ -104,5 +104,5 @@ function describe({ action, resource_id, result, metadata }: AuditEvent, account
 
 function explain({ error_code, metadata }: AuditEvent): string {
   const reason = error_code ? `${REASONS[error_code] ?? 'Error inesperado'}. ` : ''
-  return metadata.idempotent_replay ? `${reason}Petición repetida: no movió dinero otra vez. ` : reason
+  return metadata.idempotent_replay ? `${reason}Petición repetida: no cambió nada. ` : reason
 }

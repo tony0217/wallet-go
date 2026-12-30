@@ -58,3 +58,23 @@ it('muestra el request_id y permite reintentar si no carga', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Ana' })).toBeInTheDocument()
 })
+
+it('reintenta crear la cuenta con la misma clave si no conoce el resultado', async () => {
+  let attempts = 0
+  const calls = stubApi((call) => {
+    if (call.path.includes('/movements')) return json(200, { movements: [], next_cursor: null })
+    if (call.method === 'GET') return json(200, { accounts: attempts > 1 ? [ana] : [] })
+    return ++attempts === 1 ? Promise.reject(new TypeError('Failed to fetch')) : json(201, ana)
+  })
+  renderWithApi(<AccountsScreen />)
+  await userEvent.type(await screen.findByLabelText('Nombre'), 'Ana')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+  await screen.findByRole('heading', { name: 'Ana' })
+
+  const keys = calls.filter((call) => call.method === 'POST').map((call) => call.headers.get('Idempotency-Key'))
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(keys[1]).toBe(keys[0])
+})

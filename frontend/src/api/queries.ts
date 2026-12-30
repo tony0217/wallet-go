@@ -27,7 +27,8 @@ export function useAuditEvents(result?: AuditResult) {
 export function useCreateAccount() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ name, balanceCents }: { name: string; balanceCents: number }) => createAccount(name, balanceCents),
+    mutationFn: ({ name, balanceCents, idempotencyKey }: { name: string; balanceCents: number; idempotencyKey: string }) =>
+      createAccount(name, balanceCents, idempotencyKey),
     // Espera la lista nueva para poder seleccionar la cuenta creada.
     onSuccess: () => client.invalidateQueries(),
   })

@@ -35,10 +35,12 @@ interface ErrorBody {
   error?: { code?: string; message?: string }
 }
 
-async function request<T>(path: string, post?: { body: unknown; idempotencyKey?: string }): Promise<T> {
+async function request<T>(path: string, post?: { body: unknown; idempotencyKey: string }): Promise<T> {
   const headers = new Headers({ 'X-Session-ID': sessionId() })
-  if (post) headers.set('Content-Type', 'application/json')
-  if (post?.idempotencyKey) headers.set('Idempotency-Key', post.idempotencyKey)
+  if (post) {
+    headers.set('Content-Type', 'application/json')
+    headers.set('Idempotency-Key', post.idempotencyKey)
+  }
 
   let response: Response
   let body: unknown
@@ -82,8 +84,8 @@ export function getAccount(id: string): Promise<Account> {
   return request(`/v1/accounts/${id}`)
 }
 
-export function createAccount(name: string, initialBalanceCents: number): Promise<Account> {
-  return request('/v1/accounts', { body: { name, initial_balance_cents: initialBalanceCents } })
+export function createAccount(name: string, initialBalanceCents: number, idempotencyKey: string): Promise<Account> {
+  return request('/v1/accounts', { body: { name, initial_balance_cents: initialBalanceCents }, idempotencyKey })
 }
 
 export function listMovements(accountId: string, options: { cursor?: number | null; limit?: number } = {}): Promise<MovementPage> {

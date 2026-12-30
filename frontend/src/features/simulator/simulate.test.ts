@@ -37,6 +37,8 @@ it('ordena a las personas como las atendió la base, no como llegaron las respue
   const result = await simulate(20, 5)
 
   expect(result).toEqual({ servedOrder: [4, 3, 2, 1, 0], refused: 15, failed: 0, finalBalanceCents: 0 })
+  const created = calls.filter((call) => call.path === '/v1/accounts').map((call) => call.headers.get('Idempotency-Key'))
+  expect(new Set(created).size).toBe(2)
   const transfers = calls.filter((call) => call.path === '/v1/transfers')
   expect(new Set(transfers.map((call) => call.headers.get('Idempotency-Key'))).size).toBe(20)
 })

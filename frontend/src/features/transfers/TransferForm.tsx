@@ -1,10 +1,10 @@
-import { type FormEvent, useRef, useState } from 'react'
-import { ApiError } from '@/api/client'
+import { type FormEvent, useState } from 'react'
 import { useCreateTransfer } from '@/api/queries'
 import type { Account } from '@/api/types'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
+import { isUncertain, useIdempotencyKey } from '@/lib/idempotencyKey'
 import { formatMoney, parseMoney } from '@/lib/money'
 import { type Preview, TransferPreview } from './TransferPreview'
 
@@ -14,22 +14,20 @@ export function TransferForm({ accounts, initialSourceId }: { accounts: Account[
   const [amount, setAmount] = useState('')
   const [sent, setSent] = useState<Preview>()
   const transfer = useCreateTransfer()
-  // Nace con la operación y vive hasta conocer su resultado. Un reintento usa la misma.
-  const idempotencyKey = useRef<string>(null)
+  const idempotencyKey = useIdempotencyKey()
 
   const source = accounts.find((account) => account.id === sourceId) ?? accounts[0]
   const destinations = accounts.filter((account) => account.id !== source?.id)
   const destination = destinations.find((account) => account.id === destinationId) ?? destinations[0]
   const amountCents = parseMoney(amount)
   const isValid = amountCents !== null && amountCents > 0
-  const isUncertain = transfer.error instanceof ApiError && transfer.error.isUncertain
+  const canRetry = isUncertain(transfer.error)
 
   if (!source || !destination) return null
   const preview: Preview = { source, destination, amountCents: amountCents ?? 0 }
 
-  /** Datos distintos son otra operación: necesitan otra clave. */
   function edit(change: () => void) {
-    idempotencyKey.current = null
+    idempotencyKey.discard()
     transfer.reset()
     change()
   }
@@ -37,23 +35,17 @@ export function TransferForm({ accounts, initialSourceId }: { accounts: Account[
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!isValid || transfer.isPending) return
-    idempotencyKey.current ??= crypto.randomUUID()
     setSent(preview)
     transfer.mutate(
       {
         data: { source_account_id: preview.source.id, destination_account_id: preview.destination.id, amount_cents: amountCents },
-        idempotencyKey: idempotencyKey.current,
+        idempotencyKey: idempotencyKey.get(),
       },
-      {
-        onSettled: (_transfer, error) => {
-          const isResultKnown = !(error instanceof ApiError && error.isUncertain)
-          if (isResultKnown) idempotencyKey.current = null
-        },
-      },
+      { onSettled: (_transfer, error) => idempotencyKey.settle(error) },
     )
   }
 
-  const action = transfer.isPending ? 'Transfiriendo' : isUncertain ? 'Reintentar' : 'Transferir'
+  const action = transfer.isPending ? 'Transfiriendo' : canRetry ? 'Reintentar' : 'Transferir'
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -98,8 +90,8 @@ export function TransferForm({ accounts, initialSourceId }: { accounts: Account[
           <div className="mt-5">
             <ErrorNotice
               error={transfer.error}
-              isRejection={!isUncertain}
-              hint={isUncertain ? 'No sabemos si se completó. Reintenta con tranquilidad: no se cobrará dos veces.' : 'No se movió dinero.'}
+              isRejection={!canRetry}
+              hint={canRetry ? 'No sabemos si se completó. Reintenta con tranquilidad: no se cobrará dos veces.' : 'No se movió dinero.'}
             />
           </div>
         )}

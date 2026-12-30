@@ -18,7 +18,10 @@ type Outcome = { transferId: string } | 'refused' | 'failed'
 /** Crea dos cuentas de prueba y lanza una transferencia real por persona, sin esperar entre ellas. */
 export async function simulate(people: number, bills: number): Promise<SimulationResult> {
   const label = `Simulador ${new Date().toLocaleTimeString('es-MX', { hour12: false })}`
-  const [box, destination] = await Promise.all([createAccount(`${label}: caja`, bills * BILL_CENTS), createAccount(`${label}: personas`, 0)])
+  const [box, destination] = await Promise.all([
+    createAccount(`${label}: caja`, bills * BILL_CENTS, crypto.randomUUID()),
+    createAccount(`${label}: personas`, 0, crypto.randomUUID()),
+  ])
 
   const outcomes = await Promise.all(Array.from({ length: people }, () => askForBill(box.id, destination.id)))
   const [account, { movements }] = await Promise.all([getAccount(box.id), listMovements(box.id, { limit: 100 })])
