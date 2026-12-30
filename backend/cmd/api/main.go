@@ -56,6 +56,7 @@ func run(logger *slog.Logger) error {
 		Audit:          service.NewAudit(store),
 		Database:       pool,
 		RequestTimeout: cfg.RequestTimeout,
+		AllowedOrigin:  cfg.AllowedOrigin,
 	})
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),

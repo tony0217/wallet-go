@@ -16,6 +16,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("DB_CONN_MAX_LIFETIME", "30m")
 	t.Setenv("REQUEST_TIMEOUT", "10s")
 	t.Setenv("LOCK_TIMEOUT", "1s")
+	t.Setenv("ALLOWED_ORIGIN", "http://localhost:3000")
 }
 
 func TestLoad(t *testing.T) {
@@ -33,6 +34,7 @@ func TestLoad(t *testing.T) {
 		DBConnMaxLifetime: 30 * time.Minute,
 		RequestTimeout:    10 * time.Second,
 		LockTimeout:       time.Second,
+		AllowedOrigin:     "http://localhost:3000",
 	}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)

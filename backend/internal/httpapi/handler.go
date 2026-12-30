@@ -17,6 +17,8 @@ type Dependencies struct {
 	Audit          *service.Audit
 	Database       pinger
 	RequestTimeout time.Duration
+	// AllowedOrigin es la dirección del frontend, por ejemplo http://localhost:3000.
+	AllowedOrigin string
 }
 
 type api struct {
@@ -36,5 +38,5 @@ func NewHandler(dependencies Dependencies) http.Handler {
 	mux.HandleFunc("POST /v1/transfers", a.createTransfer)
 	mux.HandleFunc("GET /v1/transfers/{id}", a.getTransfer)
 	mux.HandleFunc("GET /v1/audit-events", a.listAuditEvents)
-	return a.trackRequest(mux)
+	return a.allowFrontend(a.trackRequest(mux))
 }

@@ -22,6 +22,7 @@ const (
 	requestTimeout = 10 * time.Second
 	lockTimeout    = time.Second
 	maxConns       = 10
+	allowedOrigin  = "http://localhost:3000"
 )
 
 // testAPI es la API completa conectada a una base real.
@@ -73,6 +74,7 @@ func connectAPI(t *testing.T, databaseURL string, limits postgres.Limits) testAP
 		Audit:          service.NewAudit(store),
 		Database:       pool,
 		RequestTimeout: limits.RequestTimeout,
+		AllowedOrigin:  allowedOrigin,
 	})
 	return testAPI{handler: handler, pool: pool, logs: logs, databaseURL: databaseURL, limits: limits}
 }
