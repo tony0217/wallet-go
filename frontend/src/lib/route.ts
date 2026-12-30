@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 // Unas pocas pantallas no justifican una librería de rutas. El hash funciona en cualquier
 // servidor de archivos y conserva el botón "atrás" del navegador.
-export const SCREENS = { cuentas: 'Cuentas', transferir: 'Transferir' } as const
+export const SCREENS = { cuentas: 'Cuentas', transferir: 'Transferir', actividad: 'Actividad' } as const
 
 export type Screen = keyof typeof SCREENS
 

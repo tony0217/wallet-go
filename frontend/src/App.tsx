@@ -1,4 +1,5 @@
 import { AccountsScreen } from '@/features/accounts/AccountsScreen'
+import { ActivityScreen } from '@/features/activity/ActivityScreen'
 import { TransferScreen } from '@/features/transfers/TransferScreen'
 import { SCREENS, useRoute } from '@/lib/route'
 
@@ -26,6 +27,7 @@ export function App() {
       <main className="mx-auto max-w-[1120px] px-5 pt-8 pb-12">
         {screen === 'cuentas' && <AccountsScreen />}
         {screen === 'transferir' && <TransferScreen key={param} sourceId={param} />}
+        {screen === 'actividad' && <ActivityScreen />}
       </main>
       <footer className="mx-auto max-w-[1120px] px-5 pb-8 text-sm text-muted-foreground">
         Demo con datos ficticios. No hay inicio de sesión: cualquiera puede ver estas cuentas.
