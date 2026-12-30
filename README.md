@@ -30,7 +30,7 @@ Para ver los datos con un cliente como DBeaver: host `localhost`, puerto `5432`,
 
 | Método | Ruta | Uso |
 |---|---|---|
-| POST | `/v1/accounts` | Crear una cuenta con saldo inicial |
+| POST | `/v1/accounts` | Crear una cuenta con saldo inicial. Exige la cabecera `Idempotency-Key` |
 | GET | `/v1/accounts` | Listar cuentas |
 | GET | `/v1/accounts/{id}` | Consultar una cuenta y su saldo |
 | GET | `/v1/accounts/{id}/movements` | Historial paginado |
@@ -56,9 +56,13 @@ Los errores de estas rutas tienen siempre la misma forma:
 | 500 | Error inesperado |
 | 503 | Servicio ocupado. `Retry-After` indica los segundos de espera |
 
-`Idempotency-Key` es un UUID que genera el cliente una vez por operación y repite en cada reintento. Con la misma clave y los mismos datos, la API devuelve la respuesta original sin mover dinero otra vez, también si fue un 409. Tras un 404, 500 o 503 la clave sigue libre y se puede reintentar con ella.
+`Idempotency-Key` es un UUID que genera el cliente una vez por operación y repite en cada reintento. Con la misma clave y los mismos datos, la API devuelve la respuesta original sin crear otra cuenta ni mover dinero otra vez, también si fue un 409. La clave vale para una operación: la misma en una cuenta y en una transferencia no choca. Tras un 404, 500 o 503 la clave sigue libre y se puede reintentar con ella.
 
-Cada respuesta incluye `X-Request-ID`. Con ese valor se encuentra la petición en los logs y en la auditoría.
+Cada respuesta incluye `X-Request-ID`. Con ese valor se encuentra la petición en los logs y en la auditoría:
+
+```powershell
+docker compose logs api --no-log-prefix | Select-String "<request_id>"
+```
 
 ## Datos de prueba
 
@@ -70,54 +74,44 @@ Crea tres cuentas de demostración, cada una con su saldo inicial registrado com
 
 ## Probar
 
-Las pruebas de Go usan otro servidor, `db-test`, que vive en memoria y nunca toca los datos de desarrollo. Cada prueba recibe su propia base, así que pueden correr a la vez sin limpiar tablas.
+Las pruebas de Go usan otro servidor, `db-test`, que vive en memoria: nunca tocan los datos de desarrollo.
 
 ```powershell
 docker compose run --rm tools go test -race ./...
-```
-
-El frontend tiene las suyas. La primera vez, instala sus dependencias:
-
-```powershell
 docker compose run --rm web-tools npm ci
-```
-
-```powershell
 docker compose run --rm web-tools npm test
 ```
 
-Si cambias una migración que ya se aplicó, recrea ese servidor antes de probar:
+`npm ci` solo hace falta la primera vez. Si cambias una migración ya aplicada, recrea antes la base de pruebas con `docker compose rm --stop --force db-test`.
+
+La colección de Postman se corre contra una copia aislada, con su propia base:
 
 ```powershell
-docker compose rm --stop --force db-test
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml run --rm --build newman
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml down
 ```
 
-Para probar la API a mano, importa `postman/wallet.postman_collection.json` en Postman. La variable `baseUrl` apunta a `http://localhost:8080`.
+También puedes importar `postman/wallet.postman_collection.json` en Postman. Ahí apunta a la API local, así que crea cuentas en la base de desarrollo.
 
 ## Analizar
 
 ```powershell
 docker compose run --rm tools go vet ./...
-```
-
-```powershell
 docker compose run --rm tools golangci-lint run
-```
-
-```powershell
 docker compose run --rm tools gosec ./...
-```
-
-```powershell
 docker compose run --rm tools govulncheck ./...
-```
-
-```powershell
 docker compose run --rm web-tools npm run check
+docker compose run --rm web-tools npm run lint
 ```
 
+GitHub Actions corre estos análisis, las pruebas y la colección de Postman en cada push a `main` y en cada pull request.
+
+## Abrir en el editor
+
+Las dependencias del frontend viven en Docker. Para que el editor encuentre los tipos y no marque errores, cópialas después de `npm ci`:
+
 ```powershell
-docker compose run --rm web-tools npm run lint
+docker compose run --rm --volume ./frontend/node_modules:/editor web-tools cp -rLT node_modules /editor
 ```
 
 ## Detener
@@ -149,28 +143,33 @@ frontend/
   src/lib/             montos, fechas y rutas
 ```
 
+## Cómo evitamos race conditions
+
+| Riesgo | Cómo se evita | Dónde (`backend/internal/postgres/`) |
+|---|---|---|
+| Gastar dos veces el mismo saldo | `SELECT ... FOR UPDATE`: la segunda transferencia espera y lee el saldo actualizado | `transfers.go`, `selectAccountsForUpdate` |
+| Dos transferencias cruzadas que se esperan (deadlock) | Las cuentas se bloquean siempre por ID ascendente | La misma función |
+| La misma petición dos veces | Clave única por operación, guardada en la misma transacción | `idempotency.go`, `runOnce` |
+| Un choque o una espera larga | Hasta tres intentos; después, 503 | `retry.go`, `retryConflicts` |
+
+Se comprueba con dos réplicas de la API y PostgreSQL real: de 100 transferencias simultáneas con saldo para 10 pasan exactamente 10, y 50 peticiones con la misma clave hacen una sola operación.
+
 ## Decisiones técnicas
 
-- **Dinero en centavos (`BIGINT`).** Los decimales de punto flotante pierden precisión.
-- **La base también protege el saldo.** Un `CHECK` impide saldos negativos aunque falle el código.
-- **Migraciones fuera de la API.** Un contenedor las aplica una vez y termina, así varias réplicas no compiten al arrancar.
-- **Configuración obligatoria.** Si falta una variable, la API no arranca y dice cuál es.
-- **Pool con límite.** Sin él, `database/sql` abre conexiones sin tope y puede agotar las de PostgreSQL.
-- **Saldos protegidos con `SELECT ... FOR UPDATE`.** La segunda transferencia espera a que termine la primera y lee el saldo ya actualizado. Un `sync.Mutex` solo coordina un proceso; con varias réplicas de la API, no serviría.
-- **Bloqueo siempre por ID ascendente.** Dos transferencias cruzadas, A→B y B→A, compiten primero por la misma cuenta y no se esperan en círculo.
-- **`READ COMMITTED`.** Basta porque cada decisión depende solo de las dos filas bloqueadas. `SERIALIZABLE` haría falta si una regla dependiera de filas que no se bloquean, como un límite diario sumado del historial, y obligaría a reintentar más.
-- **Reintentos con límite.** Ante un deadlock o una espera agotada se repite la transacción completa, hasta tres veces y con una pausa variable. Después responde 503.
-- **Tiempos coherentes.** La API no arranca si los tres intentos, con sus esperas (`LOCK_TIMEOUT`) y pausas, no caben en `REQUEST_TIMEOUT`.
-- **Idempotencia en la misma transacción.** La clave se inserta al inicio con `ON CONFLICT DO NOTHING` y se confirma junto con la transferencia. Si llegan dos peticiones iguales a la vez, la segunda espera a la primera y repite su resultado. No hay un momento en que exista el dinero movido sin su clave.
-- **La clave guarda un hash de los datos validados.** Detecta que se reutilice con otro monto o cuenta, sin depender de los espacios ni del orden del JSON.
-- **Auditoría en la misma transacción.** Una transferencia o una cuenta y su evento se guardan juntos o no se guarda ninguno. Si la operación falla, el evento se guarda aparte, después de revertirla.
-- **Historial que no se modifica.** Un trigger rechaza cambios y borrados en `movements` y `audit_events`, aunque se intenten desde fuera de la API.
-- **Paginación por cursor.** Con `OFFSET`, un movimiento nuevo desplazaría las páginas y repetiría filas.
-- **La clave de idempotencia nace en el navegador.** Se crea al enviar y se conserva hasta conocer el resultado. Si se corta la conexión, el reintento lleva la misma clave; si cambian los datos, es otra operación y lleva otra.
-- **Las transferencias no se reintentan solas.** TanStack Query reintenta las lecturas. Una transferencia de resultado incierto se avisa y la persona decide.
-- **Montos sin decimales también en el frontend.** El texto se convierte a centavos por partes, sin multiplicar por 100.
-- **CORS para un solo origen, `ALLOWED_ORIGIN`.** Permite que el navegador llame a la API desde el frontend. No es un control de acceso.
-- **El dominio no conoce GORM ni HTTP.** Las filas de la base y los JSON tienen sus propios tipos.
+| Decisión | Por qué |
+|---|---|
+| Dinero en centavos (`BIGINT`) | Los decimales de punto flotante pierden precisión |
+| `CHECK` de saldo no negativo | La base protege el dinero aunque falle el código |
+| Bloqueo en la base y no `sync.Mutex` | Un mutex solo coordina un proceso, y puede haber varias réplicas |
+| `READ COMMITTED` | Basta: cada decisión depende solo de las dos filas bloqueadas |
+| Saldo insuficiente: 409 y se confirma | Es una respuesta del negocio, no un fallo. Repetir la clave da lo mismo |
+| Auditoría en la misma transacción | No existe una operación sin su evento. Los fallos se guardan aparte, tras el rollback |
+| Trigger en `movements` y `audit_events` | El historial no se modifica ni se borra, tampoco desde fuera de la API |
+| Paginación por cursor | Con `OFFSET`, un movimiento nuevo repetiría filas entre páginas |
+| Nombres de cuenta repetibles | Dos personas pueden llamarse igual. Los duplicados los evita la clave |
+| Los formularios no repiten solos una operación incierta | Avisan, y la persona reintenta con la misma clave |
+| Migraciones en su propio contenedor | Varias réplicas no compiten por aplicarlas al arrancar |
+| Apagado ordenado | Un despliegue espera a las transferencias en curso |
 
 ## Limitaciones
 
@@ -178,6 +177,6 @@ frontend/
 - `session_id` es un identificador anónimo que envía el cliente. Agrupa la actividad de un navegador, pero no prueba quién es la persona.
 - La lista de cuentas no está paginada. Cada simulación crea dos cuentas, que se quedan en ella.
 - En el simulador, el navegador abre unas seis conexiones a la vez con HTTP/1.1 y el resto hace fila. La prueba con 100 transferencias simultáneas de verdad está en las pruebas de Go.
-- La clave de idempotencia vive en la pantalla: si se recarga la página antes de conocer el resultado, hay que revisar los movimientos antes de repetir la transferencia.
+- La clave de idempotencia vive en la pantalla: si se recarga la página antes de conocer el resultado, hay que revisar las cuentas o los movimientos antes de repetir la operación.
 - Las claves de idempotencia no vencen. En producción se borrarían las viejas, por ejemplo después de unos días.
 - La duración auditada de una operación exitosa no incluye la confirmación de la transacción, porque el evento se escribe antes.
