@@ -2,7 +2,7 @@
 
 Billetera con cuentas, saldos y transferencias en MXN. API en Go y PostgreSQL.
 
-Estado actual: cuentas, historial de movimientos y auditoría. Las transferencias todavía no están.
+Estado actual: cuentas, transferencias, historial de movimientos y auditoría. Todavía no hay clave de idempotencia: repetir una petición de transferencia mueve el dinero otra vez.
 
 ## Requisitos
 
@@ -34,6 +34,8 @@ Para ver los datos con un cliente como DBeaver: host `localhost`, puerto `5432`,
 | GET | `/v1/accounts` | Listar cuentas |
 | GET | `/v1/accounts/{id}` | Consultar una cuenta y su saldo |
 | GET | `/v1/accounts/{id}/movements` | Historial paginado |
+| POST | `/v1/transfers` | Transferir entre dos cuentas |
+| GET | `/v1/transfers/{id}` | Consultar una transferencia |
 | GET | `/v1/audit-events` | Auditoría paginada. Filtros: `account_id`, `result`, `request_id`, `from` y `to` |
 | GET | `/healthz` | Estado del servicio |
 
@@ -44,6 +46,15 @@ Los errores de estas rutas tienen siempre la misma forma:
 ```json
 {"error": {"code": "INVALID_DATA", "message": "El saldo inicial no puede ser negativo"}}
 ```
+
+| Estado | Cuándo |
+|---|---|
+| 400 | JSON mal formado |
+| 404 | La cuenta o la transferencia no existe |
+| 409 | Saldo insuficiente |
+| 422 | Datos inválidos |
+| 500 | Error inesperado |
+| 503 | Servicio ocupado. `Retry-After` indica los segundos de espera |
 
 Cada respuesta incluye `X-Request-ID`. Con ese valor se encuentra la petición en los logs y en la auditoría.
 
@@ -120,7 +131,12 @@ backend/
 - **Migraciones fuera de la API.** Un contenedor las aplica una vez y termina, así varias réplicas no compiten al arrancar.
 - **Configuración obligatoria.** Si falta una variable, la API no arranca y dice cuál es.
 - **Pool con límite.** Sin él, `database/sql` abre conexiones sin tope y puede agotar las de PostgreSQL.
-- **Auditoría en la misma transacción.** Una cuenta y su evento se guardan juntos o no se guarda ninguno. Si la operación falla, el evento se guarda aparte, después de revertirla.
+- **Saldos protegidos con `SELECT ... FOR UPDATE`.** La segunda transferencia espera a que termine la primera y lee el saldo ya actualizado. Un `sync.Mutex` solo coordina un proceso; con varias réplicas de la API, no serviría.
+- **Bloqueo siempre por ID ascendente.** Dos transferencias cruzadas, A→B y B→A, compiten primero por la misma cuenta y no se esperan en círculo.
+- **`READ COMMITTED`.** Basta porque cada decisión depende solo de las dos filas bloqueadas. `SERIALIZABLE` haría falta si una regla dependiera de filas que no se bloquean, como un límite diario sumado del historial, y obligaría a reintentar más.
+- **Reintentos con límite.** Ante un deadlock o una espera agotada se repite la transacción completa, hasta tres veces y con una pausa variable. Después responde 503.
+- **Tiempos coherentes.** La API no arranca si los tres intentos, con sus esperas (`LOCK_TIMEOUT`) y pausas, no caben en `REQUEST_TIMEOUT`.
+- **Auditoría en la misma transacción.** Una transferencia o una cuenta y su evento se guardan juntos o no se guarda ninguno. Si la operación falla, el evento se guarda aparte, después de revertirla.
 - **Historial que no se modifica.** Un trigger rechaza cambios y borrados en `movements` y `audit_events`, aunque se intenten desde fuera de la API.
 - **Paginación por cursor.** Con `OFFSET`, un movimiento nuevo desplazaría las páginas y repetiría filas.
 - **El dominio no conoce GORM ni HTTP.** Las filas de la base y los JSON tienen sus propios tipos.
