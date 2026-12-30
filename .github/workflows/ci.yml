@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un push nuevo cancela la revisión anterior de la misma rama.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Los trabajos usan los contenedores de docker-compose.yml: las mismas versiones y
+# comandos que en local. .env.example solo trae valores de desarrollo.
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp .env.example .env
+      - name: Construir las herramientas
+        run: docker compose build tools
+      - name: Formato
+        run: docker compose run --rm -T --no-deps tools sh -c 'files=$(gofmt -l .) && echo "$files" && test -z "$files"'
+      - name: go vet
+        run: docker compose run --rm -T --no-deps tools go vet ./...
+      - name: golangci-lint
+        run: docker compose run --rm -T --no-deps tools golangci-lint run
+      - name: gosec
+        run: docker compose run --rm -T --no-deps tools gosec -quiet ./...
+      - name: govulncheck
+        run: docker compose run --rm -T --no-deps tools govulncheck ./...
+      - name: Pruebas con detector de carreras
+        run: docker compose run --rm -T tools go test -race -count=1 ./...
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp .env.example .env
+      - name: Instalar dependencias
+        run: docker compose run --rm -T web-tools npm ci
+      - name: Vulnerabilidades conocidas
+        run: docker compose run --rm -T web-tools npm audit
+      - name: Tipos
+        run: docker compose run --rm -T web-tools npm run check
+      - name: ESLint
+        run: docker compose run --rm -T web-tools npm run lint
+      - name: Pruebas
+        run: docker compose run --rm -T web-tools npm test
+
+  # Levanta el proyecto como en el README y recorre la API con la colección de Postman.
+  completo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp .env.example .env
+      - name: Levantar
+        run: docker compose up --build --detach
+      - name: Esperar a la API y al frontend
+        run: curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/healthz --next --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000
+      - name: Colección de Postman
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml run --rm -T newman
+      - name: Logs si algo falla
+        if: failure()
+        run: docker compose logs --no-color
