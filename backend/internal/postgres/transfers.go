@@ -34,11 +34,11 @@ func (r transferRow) toDomain() domain.Transfer {
 }
 
 // CreateTransfer repite la transacción completa si choca con otra por los bloqueos.
-func (s *Store) CreateTransfer(ctx context.Context, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
+func (s *Store) CreateTransfer(ctx context.Context, idempotencyKey string, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
 	for attempt := 1; ; attempt++ {
 		record.Metadata.Attempts = attempt
 
-		created, err := s.tryTransfer(ctx, transfer, record)
+		created, err := s.tryTransfer(ctx, idempotencyKey, transfer, record)
 		if !isRetryable(err) {
 			return created, err
 		}
@@ -51,54 +51,94 @@ func (s *Store) CreateTransfer(ctx context.Context, transfer domain.Transfer, re
 	}
 }
 
-func (s *Store) tryTransfer(ctx context.Context, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
-	var created domain.Transfer
-	hasFunds := true
+func (s *Store) tryTransfer(ctx context.Context, idempotencyKey string, transfer domain.Transfer, record domain.AuditRecord) (domain.Transfer, error) {
+	var outcome transferOutcome
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		source, destination, err := s.lockAccounts(tx, transfer)
-		if err != nil {
+		if err := setLockTimeout(tx, s.lockTimeout); err != nil {
 			return err
 		}
 
-		err = transfer.Apply(&source, &destination)
-		if errors.Is(err, domain.ErrInsufficientFunds) {
-			// Es un resultado de negocio: se confirma el rechazo sin mover dinero.
-			hasFunds = false
-			record.Result = domain.ResultRejected
-			record.ErrorCode = domain.CodeInsufficientFunds
-			return insertAuditRecord(tx, record)
-		}
-		if err != nil {
+		var isReplay bool
+		var err error
+		if outcome, isReplay, err = transferOnce(tx, idempotencyKey, transfer); err != nil {
 			return err
 		}
 
-		if created, err = insertTransfer(tx, transfer); err != nil {
-			return err
-		}
-		if err := saveBalances(tx, source, destination); err != nil {
-			return err
-		}
+		record.Metadata.IdempotentReplay = isReplay
+		record.ResourceID = outcome.TransferID
+		record.ErrorCode = outcome.ErrorCode
 		record.Result = domain.ResultSuccess
-		record.ResourceID = created.ID
+		if outcome.ErrorCode != "" {
+			record.Result = domain.ResultRejected
+		}
 		return insertAuditRecord(tx, record)
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return domain.Transfer{}, fmt.Errorf("creating transfer: %w", err)
 	}
-	if !hasFunds {
+	if outcome.ErrorCode == domain.CodeInsufficientFunds {
 		return domain.Transfer{}, domain.ErrInsufficientFunds
 	}
-	return created, nil
+
+	transfer.ID = outcome.TransferID
+	transfer.CreatedAt = outcome.CreatedAt
+	return transfer, nil
 }
 
-func (s *Store) lockAccounts(tx *gorm.DB, transfer domain.Transfer) (source, destination domain.Account, err error) {
-	// El tercer argumento limita el valor a esta transacción: la conexión vuelve limpia al pool.
-	lockTimeout := fmt.Sprintf("%dms", s.lockTimeout.Milliseconds())
-	if err := tx.Exec("SELECT set_config('lock_timeout', ?, true)", lockTimeout).Error; err != nil {
-		return source, destination, fmt.Errorf("setting lock timeout: %w", err)
+// transferOnce mueve el dinero la primera vez que llega la clave. Después solo devuelve lo que pasó.
+func transferOnce(tx *gorm.DB, idempotencyKey string, transfer domain.Transfer) (outcome transferOutcome, isReplay bool, err error) {
+	requestHash := transfer.Fingerprint()
+	isNew, err := reserveKey(tx, idempotencyKey, requestHash)
+	if err != nil {
+		return transferOutcome{}, false, err
+	}
+	if !isNew {
+		outcome, err = savedOutcome(tx, idempotencyKey, requestHash)
+		return outcome, true, err
 	}
 
+	if outcome, err = moveMoney(tx, transfer); err != nil {
+		return transferOutcome{}, false, err
+	}
+	return outcome, false, saveOutcome(tx, idempotencyKey, outcome)
+}
+
+// moveMoney trata el saldo insuficiente como un resultado y no como un error, para que se confirme.
+func moveMoney(tx *gorm.DB, transfer domain.Transfer) (transferOutcome, error) {
+	source, destination, err := lockAccounts(tx, transfer)
+	if err != nil {
+		return transferOutcome{}, err
+	}
+
+	err = transfer.Apply(&source, &destination)
+	if errors.Is(err, domain.ErrInsufficientFunds) {
+		return transferOutcome{ErrorCode: domain.CodeInsufficientFunds}, nil
+	}
+	if err != nil {
+		return transferOutcome{}, err
+	}
+
+	created, err := insertTransfer(tx, transfer)
+	if err != nil {
+		return transferOutcome{}, err
+	}
+	if err := saveBalances(tx, source, destination); err != nil {
+		return transferOutcome{}, err
+	}
+	return transferOutcome{TransferID: created.ID, CreatedAt: created.CreatedAt}, nil
+}
+
+func setLockTimeout(tx *gorm.DB, timeout time.Duration) error {
+	// El tercer argumento limita el valor a esta transacción: la conexión vuelve limpia al pool.
+	value := fmt.Sprintf("%dms", timeout.Milliseconds())
+	if err := tx.Exec("SELECT set_config('lock_timeout', ?, true)", value).Error; err != nil {
+		return fmt.Errorf("setting lock timeout: %w", err)
+	}
+	return nil
+}
+
+func lockAccounts(tx *gorm.DB, transfer domain.Transfer) (source, destination domain.Account, err error) {
 	var rows []accountRow
 	if err := selectAccountsForUpdate(tx, transfer.SourceAccountID, transfer.DestinationAccountID).Find(&rows).Error; err != nil {
 		return source, destination, fmt.Errorf("locking accounts: %w", err)

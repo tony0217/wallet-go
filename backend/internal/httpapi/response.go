@@ -9,7 +9,10 @@ import (
 	"github.com/tony0217/wallet-go/backend/internal/domain"
 )
 
-var errMalformedJSON = errors.New("malformed json")
+var (
+	errMalformedJSON          = errors.New("malformed json")
+	errIdempotencyKeyRequired = errors.New("idempotency key missing or invalid")
+)
 
 const retryAfterSeconds = "1"
 
@@ -40,6 +43,10 @@ func toAPIError(err error) apiError {
 	switch {
 	case errors.Is(err, errMalformedJSON):
 		return apiError{status: http.StatusBadRequest, code: "MALFORMED_JSON", message: "El cuerpo de la petición no es un JSON válido", cause: err}
+	case errors.Is(err, errIdempotencyKeyRequired):
+		return apiError{status: http.StatusBadRequest, code: "IDEMPOTENCY_KEY_REQUIRED", message: "Falta la cabecera Idempotency-Key, o no es un UUID", cause: err}
+	case errors.Is(err, domain.ErrIdempotencyKeyReused):
+		return apiError{status: http.StatusUnprocessableEntity, code: "IDEMPOTENCY_KEY_REUSED", message: "La clave de idempotencia ya se usó con otros datos", cause: err}
 	case errors.Is(err, domain.ErrAccountNotFound):
 		return apiError{status: http.StatusNotFound, code: "ACCOUNT_NOT_FOUND", message: "La cuenta no existe", cause: err}
 	case errors.Is(err, domain.ErrTransferNotFound):

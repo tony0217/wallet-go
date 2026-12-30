@@ -69,9 +69,9 @@ func TestNewStore_RetriesMustFitInRequestTimeout(t *testing.T) {
 		requestTimeout time.Duration
 		wantErr        bool
 	}{
-		// Tres intentos con hasta dos bloqueos de 1 s suman 6 s, más las pausas.
-		{"enough time", 7 * time.Second, false},
-		{"no time left for the pauses", 6 * time.Second, true},
+		// Tres intentos con hasta tres esperas de 1 s suman 9 s, más las pausas.
+		{"enough time", 10 * time.Second, false},
+		{"no time left for the pauses", 9 * time.Second, true},
 	}
 
 	for _, tt := range tests {

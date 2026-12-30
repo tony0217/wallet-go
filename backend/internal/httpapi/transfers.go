@@ -4,8 +4,10 @@ import (
 	"errors"
 	"net/http"
 	"time"
+	"uuid"
 
 	"github.com/tony0217/wallet-go/backend/internal/domain"
+	"github.com/tony0217/wallet-go/backend/internal/service"
 )
 
 type createTransferRequest struct {
@@ -25,12 +27,11 @@ type transferResponse struct {
 func (a *api) createTransfer(w http.ResponseWriter, r *http.Request) {
 	request, err := readTransferRequest(w, r)
 	if err != nil {
-		a.failTransfer(w, r, createTransferRequest{}, err)
+		a.failTransfer(w, r, service.TransferRequest{}, err)
 		return
 	}
 
-	transfer, err := a.Transfers.Create(r.Context(), originFrom(r.Context()),
-		request.SourceAccountID, request.DestinationAccountID, request.AmountCents)
+	transfer, err := a.Transfers.Create(r.Context(), originFrom(r.Context()), request)
 	if err != nil {
 		a.failTransfer(w, r, request, err)
 		return
@@ -39,23 +40,32 @@ func (a *api) createTransfer(w http.ResponseWriter, r *http.Request) {
 }
 
 // readTransferRequest devuelve los ID ya normalizados, o un error y ningún dato.
-func readTransferRequest(w http.ResponseWriter, r *http.Request) (createTransferRequest, error) {
+func readTransferRequest(w http.ResponseWriter, r *http.Request) (service.TransferRequest, error) {
+	key, err := uuid.Parse(r.Header.Get("Idempotency-Key"))
+	if err != nil {
+		return service.TransferRequest{}, errIdempotencyKeyRequired
+	}
 	var body createTransferRequest
 	if err := decodeJSON(w, r, &body); err != nil {
-		return createTransferRequest{}, err
+		return service.TransferRequest{}, err
 	}
 	source, err := parseUUID("source_account_id", body.SourceAccountID)
 	if err != nil {
-		return createTransferRequest{}, err
+		return service.TransferRequest{}, err
 	}
 	destination, err := parseUUID("destination_account_id", body.DestinationAccountID)
 	if err != nil {
-		return createTransferRequest{}, err
+		return service.TransferRequest{}, err
 	}
-	return createTransferRequest{SourceAccountID: source, DestinationAccountID: destination, AmountCents: body.AmountCents}, nil
+	return service.TransferRequest{
+		IdempotencyKey:       key.String(),
+		SourceAccountID:      source,
+		DestinationAccountID: destination,
+		AmountCents:          body.AmountCents,
+	}, nil
 }
 
-func (a *api) failTransfer(w http.ResponseWriter, r *http.Request, request createTransferRequest, err error) {
+func (a *api) failTransfer(w http.ResponseWriter, r *http.Request, request service.TransferRequest, err error) {
 	failure := toAPIError(err)
 	// El rechazo por saldo ya se guardó en la transacción que lo decidió.
 	if !errors.Is(err, domain.ErrInsufficientFunds) {

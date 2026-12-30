@@ -13,8 +13,8 @@ import (
 const (
 	maxAttempts    = 3
 	baseRetryPause = 50 * time.Millisecond
-	// Una transferencia bloquea dos cuentas y puede esperar por cada una.
-	locksPerAttempt = 2
+	// Una transferencia puede esperar por su clave de idempotencia y por cada cuenta.
+	locksPerAttempt = 3
 
 	deadlockDetected = "40P01"
 	lockNotAvailable = "55P03"

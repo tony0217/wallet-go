@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/tony0217/wallet-go/backend/internal/postgres"
 )
@@ -26,9 +27,21 @@ func (a testAPI) openAccount(t *testing.T, balanceCents int64) string {
 	return decode[accountBody](t, a.createAccount(t, body), http.StatusCreated).ID
 }
 
+func transferJSON(source, destination string, amountCents int64) string {
+	return fmt.Sprintf(`{"source_account_id":%q,"destination_account_id":%q,"amount_cents":%d}`, source, destination, amountCents)
+}
+
+func idempotencyKey(key string) http.Header {
+	return http.Header{"Idempotency-Key": {key}}
+}
+
+// transfer usa una clave nueva: cada llamada es otra transferencia.
 func (a testAPI) transfer(ctx context.Context, source, destination string, amountCents int64) *httptest.ResponseRecorder {
-	body := fmt.Sprintf(`{"source_account_id":%q,"destination_account_id":%q,"amount_cents":%d}`, source, destination, amountCents)
-	return a.send(ctx, http.MethodPost, "/v1/transfers", body, nil)
+	return a.transferWithKey(ctx, uuid.New().String(), source, destination, amountCents)
+}
+
+func (a testAPI) transferWithKey(ctx context.Context, key, source, destination string, amountCents int64) *httptest.ResponseRecorder {
+	return a.send(ctx, http.MethodPost, "/v1/transfers", transferJSON(source, destination, amountCents), idempotencyKey(key))
 }
 
 func (a testAPI) assertBalance(t *testing.T, accountID string, want int64) {
@@ -177,7 +190,7 @@ func TestTransfer_InvalidRequests(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			response := api.send(t.Context(), http.MethodPost, "/v1/transfers", tt.body, nil)
+			response := api.send(t.Context(), http.MethodPost, "/v1/transfers", tt.body, idempotencyKey(uuid.New().String()))
 
 			if got := decode[errorBody](t, response, tt.wantStatus).Error.Code; got != tt.wantCode {
 				t.Errorf("error code = %q, want %q", got, tt.wantCode)
