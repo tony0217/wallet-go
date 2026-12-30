@@ -19,5 +19,7 @@ type Movement struct {
 	AmountCents int64
 	// TransferID está vacío en el depósito inicial.
 	TransferID string
-	CreatedAt  time.Time
+	// CounterpartyAccountID es la otra cuenta de la transferencia.
+	CounterpartyAccountID string
+	CreatedAt             time.Time
 }

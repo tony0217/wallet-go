@@ -136,10 +136,11 @@ type accountBody struct {
 
 type movementsBody struct {
 	Movements []struct {
-		ID          int64   `json:"id"`
-		Type        string  `json:"type"`
-		AmountCents int64   `json:"amount_cents"`
-		TransferID  *string `json:"transfer_id"`
+		ID           int64   `json:"id"`
+		Type         string  `json:"type"`
+		AmountCents  int64   `json:"amount_cents"`
+		TransferID   *string `json:"transfer_id"`
+		Counterparty *string `json:"counterparty_account_id"`
 	} `json:"movements"`
 	NextCursor *int64 `json:"next_cursor"`
 }

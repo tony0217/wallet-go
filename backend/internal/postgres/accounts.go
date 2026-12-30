@@ -33,6 +33,7 @@ type movementRow struct {
 	ID          int64 `gorm:"primaryKey"`
 	AccountID   string
 	TransferID  *string
+	Transfer    *transferRow `gorm:"foreignKey:TransferID"`
 	Type        domain.MovementType
 	AmountCents int64
 	CreatedAt   time.Time `gorm:"autoCreateTime:false;default:clock_timestamp()"`
@@ -42,11 +43,23 @@ func (movementRow) TableName() string { return "movements" }
 
 func (r movementRow) toDomain() domain.Movement {
 	return domain.Movement{
-		ID:          r.ID,
-		Type:        r.Type,
-		AmountCents: r.AmountCents,
-		TransferID:  emptyIfNull(r.TransferID),
-		CreatedAt:   r.CreatedAt.UTC(),
+		CounterpartyAccountID: r.counterparty(),
+		ID:                    r.ID,
+		Type:                  r.Type,
+		AmountCents:           r.AmountCents,
+		TransferID:            emptyIfNull(r.TransferID),
+		CreatedAt:             r.CreatedAt.UTC(),
+	}
+}
+
+func (r movementRow) counterparty() string {
+	switch {
+	case r.Transfer == nil:
+		return ""
+	case r.Transfer.SourceAccountID == r.AccountID:
+		return r.Transfer.DestinationAccountID
+	default:
+		return r.Transfer.SourceAccountID
 	}
 }
 
@@ -109,7 +122,8 @@ func (s *Store) Accounts(ctx context.Context) ([]domain.Account, error) {
 // Movements devuelve una página del historial de una cuenta.
 func (s *Store) Movements(ctx context.Context, accountID string, page domain.PageRequest) (domain.Page[domain.Movement], error) {
 	var rows []movementRow
-	query := s.db.WithContext(ctx).Where("account_id = ?", accountID)
+	// Preload trae las transferencias de la página en una sola consulta, no una por movimiento.
+	query := s.db.WithContext(ctx).Preload("Transfer").Where("account_id = ?", accountID)
 	if err := newestFirst(query, page).Find(&rows).Error; err != nil {
 		return domain.Page[domain.Movement]{}, fmt.Errorf("querying movements: %w", err)
 	}

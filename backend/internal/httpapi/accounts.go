@@ -34,11 +34,12 @@ type accountsResponse struct {
 }
 
 type movementResponse struct {
-	ID          int64               `json:"id"`
-	Type        domain.MovementType `json:"type"`
-	AmountCents int64               `json:"amount_cents"`
-	TransferID  *string             `json:"transfer_id"`
-	CreatedAt   time.Time           `json:"created_at"`
+	ID                    int64               `json:"id"`
+	Type                  domain.MovementType `json:"type"`
+	AmountCents           int64               `json:"amount_cents"`
+	TransferID            *string             `json:"transfer_id"`
+	CounterpartyAccountID *string             `json:"counterparty_account_id"`
+	CreatedAt             time.Time           `json:"created_at"`
 }
 
 type movementsResponse struct {
@@ -121,11 +122,12 @@ func (a *api) listMovements(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, movement := range page.Items {
 		response.Movements = append(response.Movements, movementResponse{
-			ID:          movement.ID,
-			Type:        movement.Type,
-			AmountCents: movement.AmountCents,
-			TransferID:  nullIfZero(movement.TransferID),
-			CreatedAt:   movement.CreatedAt,
+			ID:                    movement.ID,
+			Type:                  movement.Type,
+			AmountCents:           movement.AmountCents,
+			TransferID:            nullIfZero(movement.TransferID),
+			CounterpartyAccountID: nullIfZero(movement.CounterpartyAccountID),
+			CreatedAt:             movement.CreatedAt,
 		})
 	}
 	a.writeJSON(w, r, http.StatusOK, response)

@@ -1347,7 +1347,7 @@
               "value": "application/json"
             }
           ],
-          "body": "{\"movements\": [{\"id\": 2, \"type\": \"transfer_debit\", \"amount_cents\": -30000, \"transfer_id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"created_at\": \"2026-12-29T23:00:00Z\"}, {\"id\": 1, \"type\": \"initial_deposit\", \"amount_cents\": 100000, \"transfer_id\": null, \"created_at\": \"2026-12-29T23:00:00Z\"}], \"next_cursor\": null}"
+          "body": "{\"movements\": [{\"id\": 2, \"type\": \"transfer_debit\", \"amount_cents\": -30000, \"transfer_id\": \"c2a4e6f8-1b3d-4f5a-8c7e-0d9b2a4c6e81\", \"counterparty_account_id\": \"5b7d9f1a-3c5e-4a7b-9d1f-3b5d7f9a1c3e\", \"created_at\": \"2026-12-29T23:00:00Z\"}, {\"id\": 1, \"type\": \"initial_deposit\", \"amount_cents\": 100000, \"transfer_id\": null, \"counterparty_account_id\": null, \"created_at\": \"2026-12-29T23:00:00Z\"}], \"next_cursor\": null}"
         },
         {
           "name": "404 - no existe",

@@ -119,6 +119,13 @@ func TestTransfer_MovesMoneyAndLeavesTheTrail(t *testing.T) {
 		t.Errorf("newest movement = %+v, want a debit of 300 for the transfer", debit)
 	}
 
+	for accountID, want := range map[string]string{source: destination, destination: source} {
+		movement := decode[movementsBody](t, api.get(t, "/v1/accounts/"+accountID+"/movements"), http.StatusOK).Movements[0]
+		if movement.Counterparty == nil || *movement.Counterparty != want {
+			t.Errorf("counterparty of the newest movement of %s = %v, want %s", accountID, movement.Counterparty, want)
+		}
+	}
+
 	for _, accountID := range []string{source, destination} {
 		event := api.auditEvents(t, "?account_id="+accountID).AuditEvents[0]
 		if event.Action != "transfer.create" || event.Result != "success" || event.ResourceID == nil || *event.ResourceID != created.ID {
