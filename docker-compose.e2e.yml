@@ -1,0 +1,21 @@
+# Copia aislada del proyecto para recorrer la API con la colección de Postman.
+# Tiene su propia base en memoria y no abre puertos: nunca toca los datos de desarrollo.
+name: wallet-go-e2e
+
+services:
+  db:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  api:
+    ports: !reset []
+
+  newman:
+    image: postman/newman:6.1.3-alpine
+    command: run wallet.postman_collection.json --env-var baseUrl=http://api:8080
+    volumes:
+      - ./postman:/etc/newman:ro
+    depends_on:
+      - api
